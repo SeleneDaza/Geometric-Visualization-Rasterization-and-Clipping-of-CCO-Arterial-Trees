@@ -55,4 +55,14 @@ def build_tubular_mesh(model, sides=12, radius_scale=0.0025):
     if not tubes:
         raise ValueError("Não foi possível gerar nenhum tubo.")
 
-    return pv.MultiBlock(tubes).combine(merge_points=False).triangulate()
+    mesh = pv.MultiBlock(tubes).combine(merge_points=False).triangulate()
+    surface = mesh.extract_surface(algorithm="geometry")
+
+    surface.point_data.remove("TubeNormals")
+
+    return surface.compute_normals(
+        cell_normals=True,
+        point_normals=True,
+        consistent_normals=True,
+        auto_orient_normals=False,
+    )
