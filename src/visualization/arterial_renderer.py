@@ -27,9 +27,13 @@ def add_arterial_mesh(
     show_scalar_bar=True,
     thickness_scale=1.0,
     use_tubes=False,
+    shading="phong",
 ):
     if color_map not in COLOR_MAPS:
         raise ValueError(f"Mapa de cores não suportado: {color_map}")
+
+    if shading not in ("flat", "gouraud", "phong"):
+        raise ValueError(f"Modelo de sombreamento não suportado: {shading}")
 
     if "raio" not in model.cell_data:
         return [
@@ -72,7 +76,10 @@ def add_arterial_mesh(
             cmap=COLOR_MAPS[color_map],
             clim=clim,
             show_scalar_bar=show_scalar_bar,
+            lighting=True,
         )
+
+        actor.prop.interpolation = shading
 
         return [actor]
 

@@ -351,7 +351,25 @@ class MainWindow(QMainWindow):
         self.thickness_slider.setToolTip("Ajusta a variação de espessura entre as artérias até 2.0x.")
         self.thickness_slider.valueChanged.connect(self._update_thickness_scale)
         sidebar_content_layout.addWidget(self.thickness_slider)
-        
+
+        shading_title = QLabel("Modelo de sombreamento")
+        shading_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(shading_title)
+
+        self.shading_selector = QComboBox()
+        self.shading_selector.addItem("Flat", "flat")
+        self.shading_selector.addItem("Gouraud", "gouraud")
+        self.shading_selector.addItem("Phong", "phong")
+        self.shading_selector.setCurrentIndex(2)
+        self.shading_selector.setToolTip(
+            "Seleciona o modelo de interpolação da iluminação."
+        )
+        sidebar_content_layout.addWidget(self.shading_selector)
+
+        self.shading_selector.currentIndexChanged.connect(
+            self._update_shading
+        )
+
         sidebar_content_layout.addStretch()
 
         self.visualization_surface = VisualizationSurface()
@@ -702,3 +720,10 @@ class MainWindow(QMainWindow):
 
         elif self._current_dimension == 3:
             self.viewer_3d.set_thickness_scale(thickness_scale)
+
+    def _update_shading(self):
+        if self._current_dimension != 3:
+            return
+
+        shading = self.shading_selector.currentData()
+        self.viewer_3d.set_shading(shading)

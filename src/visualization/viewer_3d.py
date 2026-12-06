@@ -1,5 +1,5 @@
-
 import numpy as np
+import pyvista as pv
 from pyvistaqt import QtInteractor
 
 from visualization.affine_transform import (
@@ -25,6 +25,8 @@ class Viewer3D(QtInteractor):
         self._rotation = (0.0, 0.0, 0.0)
         self._scale = 1.0
         self._thickness_scale = 1.0
+        self._light = None
+        self._shading = "phong"
 
     def show_model(self, model, color_map="viridis"):
         self._model = model
@@ -37,6 +39,13 @@ class Viewer3D(QtInteractor):
 
     def set_color_map(self, color_map):
         self._color_map = color_map
+        self._render_model()
+
+    def set_shading(self, shading):
+        if shading not in ("flat", "gouraud", "phong"):
+            raise ValueError(f"Modelo de sombreamento não suportado: {shading}")
+
+        self._shading = shading
         self._render_model()
 
     def set_antialiasing(self, enabled):
@@ -202,15 +211,44 @@ class Viewer3D(QtInteractor):
     def _render_model(self, reset_camera=False):
         self.clear()
         self._apply_anti_aliasing()
+        self._apply_lighting()
+
         transformed_model = self._model.transform(
             self._transform_matrix,
             inplace=False,
         )
-        add_arterial_mesh(self, transformed_model, self._color_map, thickness_scale=0.0025 * self._thickness_scale, use_tubes=True,)
+
+        add_arterial_mesh(
+            self,
+            transformed_model,
+            self._color_map,
+            thickness_scale=0.0025 * self._thickness_scale,
+            use_tubes=True,
+            shading=self._shading,
+        )
+
         if reset_camera:
             self.reset_camera()
+
         self.render()
 
     def set_thickness_scale(self, value):
         self._thickness_scale = value
         self._render_model()
+
+    def _apply_lighting(self):
+        if self._model is None:
+            return
+
+        center = np.asarray(self._model.center, dtype=float)
+        distance = max(self._model.length, 1.0)
+
+        self._light = pv.Light(
+            light_type="scene light",
+            position=center + distance * np.array([1.0, 1.0, 1.0]),
+            focal_point=center,
+            color="white",
+            intensity=1.0,
+        )
+
+        self.add_light(self._light)
