@@ -24,6 +24,7 @@ class Viewer3D(QtInteractor):
         self._translation = (0.0, 0.0, 0.0)
         self._rotation = (0.0, 0.0, 0.0)
         self._scale = 1.0
+        self._thickness_scale = 1.0
 
     def show_model(self, model, color_map="viridis"):
         self._model = model
@@ -205,7 +206,11 @@ class Viewer3D(QtInteractor):
             self._transform_matrix,
             inplace=False,
         )
-        add_arterial_mesh(self, transformed_model, self._color_map)
+        add_arterial_mesh(self, transformed_model, self._color_map, thickness_scale=0.0025 * self._thickness_scale, use_tubes=True,)
         if reset_camera:
             self.reset_camera()
         self.render()
+
+    def set_thickness_scale(self, value):
+        self._thickness_scale = value
+        self._render_model()
