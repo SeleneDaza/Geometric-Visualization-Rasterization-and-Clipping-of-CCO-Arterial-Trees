@@ -352,10 +352,10 @@ class MainWindow(QMainWindow):
         self.thickness_slider.valueChanged.connect(self._update_thickness_scale)
         sidebar_content_layout.addWidget(self.thickness_slider)
 
-        shading_title = QLabel("Modelo de sombreamento")
-        shading_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(shading_title)
-
+        self.shading_title = QLabel("Modelo de sombreamento")
+        self.shading_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(self.shading_title)
+        
         self.shading_selector = QComboBox()
         self.shading_selector.addItem("Flat", "flat")
         self.shading_selector.addItem("Gouraud", "gouraud")
@@ -369,6 +369,18 @@ class MainWindow(QMainWindow):
         self.shading_selector.currentIndexChanged.connect(
             self._update_shading
         )
+
+        self.lighting_title = QLabel("Iluminação")
+        self.lighting_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(self.lighting_title)
+
+        self.lighting_checkbox = QCheckBox("Ativar iluminação")
+        self.lighting_checkbox.setChecked(True)
+        self.lighting_checkbox.setToolTip(
+            "Ativa ou desativa a fonte de iluminação da visualização 3D."
+        )
+        self.lighting_checkbox.toggled.connect(self._update_lighting)
+        sidebar_content_layout.addWidget(self.lighting_checkbox)
 
         sidebar_content_layout.addStretch()
 
@@ -625,6 +637,7 @@ class MainWindow(QMainWindow):
         try:
             self.loader = loader
             self._current_dimension = dimension
+            self._update_dimension_controls(dimension)
             color_map = self.color_map_selector.currentData()
             
             # Converte o range do slider (0-200) para a escala (0.0 - 2.0)
@@ -727,3 +740,18 @@ class MainWindow(QMainWindow):
 
         shading = self.shading_selector.currentData()
         self.viewer_3d.set_shading(shading)
+
+    def _update_lighting(self, enabled):
+        if self._current_dimension != 3:
+            return
+
+        self.viewer_3d.set_lighting_enabled(enabled)
+
+    def _update_dimension_controls(self, dimension):
+        is_3d = dimension == 3
+
+        self.shading_title.setVisible(is_3d)
+        self.shading_selector.setVisible(is_3d)
+
+        self.lighting_title.setVisible(is_3d)
+        self.lighting_checkbox.setVisible(is_3d)

@@ -27,6 +27,7 @@ class Viewer3D(QtInteractor):
         self._thickness_scale = 1.0
         self._light = None
         self._shading = "phong"
+        self._lighting_enabled = True
 
     def show_model(self, model, color_map="viridis"):
         self._model = model
@@ -237,7 +238,7 @@ class Viewer3D(QtInteractor):
         self._render_model()
 
     def _apply_lighting(self):
-        if self._model is None:
+        if self._model is None or not self._lighting_enabled:
             return
 
         center = np.asarray(self._model.center, dtype=float)
@@ -252,3 +253,7 @@ class Viewer3D(QtInteractor):
         )
 
         self.add_light(self._light)
+
+    def set_lighting_enabled(self, enabled):
+        self._lighting_enabled = bool(enabled)
+        self._render_model()
