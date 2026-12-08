@@ -381,6 +381,87 @@ class MainWindow(QMainWindow):
         self.lighting_checkbox.toggled.connect(self._update_lighting)
         sidebar_content_layout.addWidget(self.lighting_checkbox)
 
+        self.light_type_selector = QComboBox()
+        self.light_type_selector.addItem("Luz Pontual", "positional")
+        self.light_type_selector.addItem("Luz Direcional", "directional")
+        self.light_type_selector.currentIndexChanged.connect(
+            self._update_light_type
+        )
+        sidebar_content_layout.addWidget(self.light_type_selector)
+
+        self.light_marker_checkbox = QCheckBox("Mostrar marcador da luz")
+        self.light_marker_checkbox.setChecked(True)
+        self.light_marker_checkbox.toggled.connect(self._update_light_marker)
+        sidebar_content_layout.addWidget(self.light_marker_checkbox)
+
+        self._lighting_extra_widgets = [
+            self.light_type_selector,
+            self.light_marker_checkbox,
+        ]
+        self.light_intensity_slider = self._add_3d_slider(
+            sidebar_content_layout,
+            "Intensidade da luz",
+            0,
+            200,
+            100,
+            lambda val: f"{val / 100:.2f}",
+            self._update_light_intensity,
+        )
+        self.light_x_slider = self._add_3d_slider(
+            sidebar_content_layout,
+            "Luz X",
+            -200,
+            200,
+            100,
+            lambda val: f"{val / 100:.2f}",
+            self._update_light_position,
+        )
+        self.light_y_slider = self._add_3d_slider(
+            sidebar_content_layout,
+            "Luz Y",
+            -200,
+            200,
+            100,
+            lambda val: f"{val / 100:.2f}",
+            self._update_light_position,
+        )
+        self.light_z_slider = self._add_3d_slider(
+            sidebar_content_layout,
+            "Luz Z",
+            -200,
+            200,
+            100,
+            lambda val: f"{val / 100:.2f}",
+            self._update_light_position,
+        )
+        self.diffuse_slider = self._add_3d_slider(
+            sidebar_content_layout,
+            "Componente difusa (kd)",
+            0,
+            100,
+            75,
+            lambda val: f"{val / 100:.2f}",
+            self._update_material_properties,
+        )
+        self.specular_slider = self._add_3d_slider(
+            sidebar_content_layout,
+            "Componente especular (ks)",
+            0,
+            100,
+            55,
+            lambda val: f"{val / 100:.2f}",
+            self._update_material_properties,
+        )
+        self.shininess_slider = self._add_3d_slider(
+            sidebar_content_layout,
+            "Brilho especular (n)",
+            5,
+            120,
+            32,
+            lambda val: str(val),
+            self._update_material_properties,
+        )
+
         self.visibility_title = QLabel("Remoção de superfícies (3D)")
         self.visibility_title.setObjectName("sectionTitle")
         sidebar_content_layout.addWidget(self.visibility_title)
@@ -784,11 +865,77 @@ class MainWindow(QMainWindow):
         shading = self.shading_selector.currentData()
         self.viewer_3d.set_shading(shading)
 
+    def _add_3d_slider(
+        self,
+        parent_layout,
+        title,
+        minimum,
+        maximum,
+        initial,
+        formatter,
+        callback,
+    ):
+        row = QWidget()
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(0, 0, 0, 0)
+        name_label = QLabel(title)
+        value_label = QLabel(formatter(initial))
+        value_label.setObjectName("statusLabel")
+        row_layout.addWidget(name_label)
+        row_layout.addStretch()
+        row_layout.addWidget(value_label)
+
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(minimum, maximum)
+        slider.setValue(initial)
+        slider.valueChanged.connect(
+            lambda value: value_label.setText(formatter(value))
+        )
+        slider.valueChanged.connect(callback)
+
+        parent_layout.addWidget(row)
+        parent_layout.addWidget(slider)
+        self._lighting_extra_widgets.extend([row, slider])
+        return slider
+
     def _update_lighting(self, enabled):
         if self.loader is None or self._current_dimension != 3:
             return
 
         self.viewer_3d.set_lighting_enabled(enabled)
+
+    def _update_light_type(self):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_light_type(self.light_type_selector.currentData())
+
+    def _update_light_marker(self, enabled):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_show_light_marker(enabled)
+
+    def _update_light_intensity(self, value):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_light_intensity(value / 100.0)
+
+    def _update_light_position(self, *_):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_light_position(
+            self.light_x_slider.value() / 100.0,
+            self.light_y_slider.value() / 100.0,
+            self.light_z_slider.value() / 100.0,
+        )
+
+    def _update_material_properties(self, *_):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_material_properties(
+            diffuse=self.diffuse_slider.value() / 100.0,
+            specular=self.specular_slider.value() / 100.0,
+            specular_power=float(self.shininess_slider.value()),
+        )
 
     def _update_backface_culling(self, enabled):
         if self.loader is None or self._current_dimension != 3:
@@ -821,6 +968,9 @@ class MainWindow(QMainWindow):
 
         self.lighting_title.setVisible(is_3d)
         self.lighting_checkbox.setVisible(is_3d)
+
+        for widget in getattr(self, "_lighting_extra_widgets", ()):
+            widget.setVisible(is_3d)
 
         for widget_name in (
             "visibility_title",
