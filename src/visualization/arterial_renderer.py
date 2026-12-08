@@ -2,6 +2,15 @@ import numpy as np
 
 from .geometry import build_tubular_mesh
 
+try:
+    from visibility.backface_culling import configure_backface_culling
+    from visibility.painter import sort_polydata_by_depth
+    from visibility.z_buffer import configure_z_buffer
+except ImportError:
+    from ..visibility.backface_culling import configure_backface_culling
+    from ..visibility.painter import sort_polydata_by_depth
+    from ..visibility.z_buffer import configure_z_buffer
+
 
 COLOR_MAPS = {
     "viridis": "viridis",
@@ -38,12 +47,29 @@ def _add_tubular_arterial_mesh(
     shading,
     lighting,
     radius_scale,
+    backface_culling=False,
+    z_buffer_enabled=True,
+    painters_enabled=False,
+    camera_position=None,
+    camera_direction=None,
+    opacity=1.0,
+    mesh_sink=None,
 ):
     mesh = build_tubular_mesh(
         model,
         radius_scale=radius_scale,
         thickness_scale=thickness_scale,
     )
+    if camera_position is not None and (painters_enabled or not z_buffer_enabled):
+        mesh = sort_polydata_by_depth(
+            mesh,
+            camera_position=camera_position,
+            camera_direction=camera_direction,
+            reverse=not painters_enabled,
+        )
+    if isinstance(mesh_sink, dict):
+        mesh_sink["mesh"] = mesh
+
     clim = _compute_clim(np.asarray(mesh.cell_data["raio"], dtype=float))
     actor = plotter.add_mesh(
         mesh,
@@ -55,6 +81,13 @@ def _add_tubular_arterial_mesh(
     )
     if actor is not None and hasattr(actor, "prop"):
         actor.prop.interpolation = shading
+    configure_backface_culling(actor, enabled=backface_culling)
+    configure_z_buffer(
+        plotter,
+        enabled=z_buffer_enabled,
+        actors=[actor],
+        base_opacity=opacity,
+    )
     return [actor]
 
 
@@ -137,6 +170,13 @@ def add_arterial_mesh(
     shading="phong",
     lighting=True,
     radius_scale=0.0025,
+    backface_culling=False,
+    z_buffer_enabled=True,
+    painters_enabled=False,
+    camera_position=None,
+    camera_direction=None,
+    opacity=1.0,
+    mesh_sink=None,
 ):
     if color_map not in COLOR_MAPS:
         raise ValueError(f"Mapa de cores não suportado: {color_map}")
@@ -167,6 +207,13 @@ def add_arterial_mesh(
             shading,
             lighting,
             radius_scale,
+            backface_culling=backface_culling,
+            z_buffer_enabled=z_buffer_enabled,
+            painters_enabled=painters_enabled,
+            camera_position=camera_position,
+            camera_direction=camera_direction,
+            opacity=opacity,
+            mesh_sink=mesh_sink,
         )
 
     return _add_line_arterial_mesh(
