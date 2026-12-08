@@ -1,6 +1,6 @@
 import numpy as np
 import pyvista as pv
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from pyvistaqt import QtInteractor
 
 from lighting.lights import LIGHT_TYPES, configure_light
@@ -15,6 +15,11 @@ from visualization.arterial_renderer import (
     add_arterial_mesh,
     set_anti_aliasing,
 )
+from visualization.geometry import _effective_tube_radii
+from visualization.ray_casting import (
+    build_picking_ray_from_renderer,
+    cast_ray_against_arteries,
+)
 from visualization.textures import (
     TEXTURE_TARGETS,
     build_perfusion_domain_for_model,
@@ -25,6 +30,7 @@ from visualization.transparency import validate_opacity
 
 class Viewer3D(QtInteractor):
     visibility_stats_updated = Signal(object)
+    vessel_picked = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -54,6 +60,10 @@ class Viewer3D(QtInteractor):
         self._opacity = 1.0
         self._texture_target = "none"
         self._bilinear_filtering = True
+        self._ray_casting_enabled = False
+        self._picked_vessel = None
+        self._highlight_actors = []
+        self._press_position = None
         self._rendered_mesh = None
         self._transformed_model = None
         self._arterial_actors = []
@@ -200,6 +210,103 @@ class Viewer3D(QtInteractor):
         self._bilinear_filtering = bool(enabled)
         if self._model is not None and self._texture_target != "none":
             self._render_model()
+
+    def set_ray_casting_enabled(self, enabled):
+        self._ray_casting_enabled = bool(enabled)
+        if not self._ray_casting_enabled:
+            self.clear_ray_picking()
+
+    def clear_ray_picking(self):
+        self._picked_vessel = None
+        self._clear_highlight_actors()
+        if hasattr(self, "vessel_picked"):
+            self.vessel_picked.emit(None)
+        if self._model is not None:
+            self.render()
+
+    def _clear_highlight_actors(self):
+        for actor in getattr(self, "_highlight_actors", []):
+            if hasattr(self, "remove_actor"):
+                self.remove_actor(actor, render=False)
+        self._highlight_actors = []
+
+    def pick_vessel_at_display(self, display_x: float, display_y: float):
+        target = getattr(self, "_transformed_model", None) or self._model
+        if target is None or "raio" not in target.cell_data:
+            return None
+
+        origin, direction = build_picking_ray_from_renderer(
+            self.renderer,
+            display_x,
+            display_y,
+        )
+        radii = np.asarray(target.cell_data["raio"], dtype=float)
+        effective_radii = _effective_tube_radii(
+            radii,
+            radius_scale=0.0025,
+            thickness_scale=self._thickness_scale,
+        )
+        hit = cast_ray_against_arteries(origin, direction, target, effective_radii)
+        self._picked_vessel = hit
+        self._draw_picked_vessel()
+        if hasattr(self, "vessel_picked"):
+            self.vessel_picked.emit(hit)
+        self.render()
+        return hit
+
+    def _draw_picked_vessel(self):
+        self._clear_highlight_actors()
+        hit = getattr(self, "_picked_vessel", None)
+        if not hit:
+            return
+
+        tube = pv.Line(hit["start"], hit["end"]).tube(
+            radius=max(hit["effective_radius"] * 1.35, 1e-5),
+            n_sides=16,
+            capping=True,
+        )
+        highlight_actor = self.add_mesh(
+            tube,
+            color="#ffca28",
+            lighting=False,
+            reset_camera=False,
+        )
+        ray_line = pv.Line(hit["ray_origin"], hit["hit_point"])
+        ray_actor = self.add_mesh(
+            ray_line,
+            color="#ff5252",
+            line_width=2.5,
+            lighting=False,
+            reset_camera=False,
+        )
+        self._highlight_actors = [highlight_actor, ray_actor]
+
+    def mousePressEvent(self, event):
+        if (
+            self._ray_casting_enabled
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            self._press_position = event.position()
+        else:
+            self._press_position = None
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        press_pos = getattr(self, "_press_position", None)
+        self._press_position = None
+        super().mouseReleaseEvent(event)
+        if (
+            self._ray_casting_enabled
+            and self._model is not None
+            and press_pos is not None
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            delta = event.position() - press_pos
+            if delta.manhattanLength() <= 4.0:
+                dpr = float(self.devicePixelRatioF())
+                disp_x = event.position().x() * dpr
+                disp_y = (self.height() - event.position().y() - 1) * dpr
+                self.pick_vessel_at_display(disp_x, disp_y)
 
     def get_visibility_stats(self):
         return self._visibility_stats
@@ -450,6 +557,7 @@ class Viewer3D(QtInteractor):
         )
         self._rendered_mesh = mesh_sink.get("mesh")
         self._apply_aux_texture_mesh(transformed_model)
+        self._draw_picked_vessel()
 
         if reset_camera:
             self.reset_camera()
