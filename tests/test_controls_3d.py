@@ -44,6 +44,8 @@ class Controls3DTests(unittest.TestCase):
             ray_casting_checkbox=Mock(),
             clear_ray_button=Mock(),
             ray_casting_info_label=Mock(),
+            ray_tracing_title=Mock(),
+            ray_tracing_button=Mock(),
             viewer_3d=viewer_3d,
         )
         window.shading_selector.setVisible = Mock()

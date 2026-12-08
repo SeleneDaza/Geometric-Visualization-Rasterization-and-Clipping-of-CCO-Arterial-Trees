@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QSlider,
 )
 
+from interface.ray_tracing_dialog import RayTracingDialog
 from interface.theme import THEME_COLORS, system_uses_dark_theme
 from interface.visualization_surface import VisualizationSurface
 
@@ -569,6 +570,17 @@ class MainWindow(QMainWindow):
         self.ray_casting_info_label.setWordWrap(True)
         sidebar_content_layout.addWidget(self.ray_casting_info_label)
 
+        self.ray_tracing_title = QLabel("Ray Tracing (Demo)")
+        self.ray_tracing_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(self.ray_tracing_title)
+
+        self.ray_tracing_button = QPushButton("Abrir demo de Ray Tracing")
+        self.ray_tracing_button.setToolTip(
+            "Abre cena simples (esfera, plano, cilindros) comparando Ray Casting vs Ray Tracing."
+        )
+        self.ray_tracing_button.clicked.connect(self._open_ray_tracing_demo)
+        sidebar_content_layout.addWidget(self.ray_tracing_button)
+
         self._update_dimension_controls(None)
 
         sidebar_content_layout.addStretch()
@@ -1062,6 +1074,10 @@ class MainWindow(QMainWindow):
             f"Compr.: {hit['length']:.4f} | t: {hit['t']:.4f}"
         )
 
+    def _open_ray_tracing_demo(self):
+        dialog = RayTracingDialog(self)
+        dialog.exec()
+
     def _on_visibility_stats_updated(self, stats):
         if not stats or not hasattr(self, "visibility_stats_label"):
             return
@@ -1097,6 +1113,8 @@ class MainWindow(QMainWindow):
             "ray_casting_checkbox",
             "clear_ray_button",
             "ray_casting_info_label",
+            "ray_tracing_title",
+            "ray_tracing_button",
         ):
             widget = getattr(self, widget_name, None)
             if widget is not None:
