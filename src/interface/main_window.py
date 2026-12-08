@@ -350,7 +350,38 @@ class MainWindow(QMainWindow):
         self.thickness_slider.setToolTip("Ajusta a variação de espessura entre as artérias até 2.0x.")
         self.thickness_slider.valueChanged.connect(self._update_thickness_scale)
         sidebar_content_layout.addWidget(self.thickness_slider)
+
+        self.shading_title = QLabel("Modelo de sombreamento")
+        self.shading_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(self.shading_title)
         
+        self.shading_selector = QComboBox()
+        self.shading_selector.addItem("Flat", "flat")
+        self.shading_selector.addItem("Gouraud", "gouraud")
+        self.shading_selector.addItem("Phong", "phong")
+        self.shading_selector.setCurrentIndex(2)
+        self.shading_selector.setToolTip(
+            "Seleciona o modelo de interpolação da iluminação."
+        )
+        sidebar_content_layout.addWidget(self.shading_selector)
+
+        self.shading_selector.currentIndexChanged.connect(
+            self._update_shading
+        )
+
+        self.lighting_title = QLabel("Iluminação")
+        self.lighting_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(self.lighting_title)
+
+        self.lighting_checkbox = QCheckBox("Ativar iluminação")
+        self.lighting_checkbox.setChecked(True)
+        self.lighting_checkbox.setToolTip(
+            "Ativa ou desativa a fonte de iluminação da visualização 3D."
+        )
+        self.lighting_checkbox.toggled.connect(self._update_lighting)
+        sidebar_content_layout.addWidget(self.lighting_checkbox)
+        self._update_dimension_controls(None)
+
         sidebar_content_layout.addStretch()
 
         self.visualization_surface = VisualizationSurface()
@@ -606,6 +637,7 @@ class MainWindow(QMainWindow):
         try:
             self.loader = loader
             self._current_dimension = dimension
+            self._update_dimension_controls(dimension)
             color_map = self.color_map_selector.currentData()
             
             # Converte o range do slider (0-200) para a escala (0.0 - 2.0)
@@ -686,16 +718,43 @@ class MainWindow(QMainWindow):
 
     def _update_thickness_scale(self, value):
         thickness_scale = value / 100.0
-        
-        if self.loader is not None and self._current_dimension == 2:
+
+        if self.loader is None:
+            return
+
+        if self._current_dimension == 2:
             model = self.loader.get_model()
             color_map = self.color_map_selector.currentData()
+
             if color_map is None:
                 color_map = self.color_map_selector.currentText().lower()
+
             self.viewer_2d.show_model(
                 model,
                 color_map=color_map,
                 thickness_scale=thickness_scale,
             )
-        elif self.loader is not None and self._current_dimension == 3:
+        elif self._current_dimension == 3:
             self.viewer_3d.set_thickness_scale(thickness_scale)
+
+    def _update_shading(self):
+        if self.loader is None or self._current_dimension != 3:
+            return
+
+        shading = self.shading_selector.currentData()
+        self.viewer_3d.set_shading(shading)
+
+    def _update_lighting(self, enabled):
+        if self.loader is None or self._current_dimension != 3:
+            return
+
+        self.viewer_3d.set_lighting_enabled(enabled)
+
+    def _update_dimension_controls(self, dimension):
+        is_3d = dimension == 3
+
+        self.shading_title.setVisible(is_3d)
+        self.shading_selector.setVisible(is_3d)
+
+        self.lighting_title.setVisible(is_3d)
+        self.lighting_checkbox.setVisible(is_3d)

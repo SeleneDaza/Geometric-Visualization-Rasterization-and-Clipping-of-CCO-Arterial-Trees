@@ -1,5 +1,5 @@
-
 import numpy as np
+import pyvista as pv
 from pyvistaqt import QtInteractor
 
 from visualization.affine_transform import (
@@ -25,6 +25,9 @@ class Viewer3D(QtInteractor):
         self._translation = (0.0, 0.0, 0.0)
         self._rotation = (0.0, 0.0, 0.0)
         self._scale = 1.0
+        self._light = None
+        self._shading = "phong"
+        self._lighting_enabled = True
 
     def show_model(self, model, color_map="viridis", thickness_scale=1.0):
         self._model = model
@@ -38,10 +41,24 @@ class Viewer3D(QtInteractor):
 
     def set_color_map(self, color_map):
         self._color_map = color_map
-        self._render_model()
+        if self._model is not None:
+            self._render_model()
+
+    def set_shading(self, shading):
+        if shading not in ("flat", "gouraud", "phong"):
+            raise ValueError(f"Modelo de sombreamento não suportado: {shading}")
+
+        self._shading = shading
+        if self._model is not None:
+            self._render_model()
 
     def set_thickness_scale(self, thickness_scale):
         self._thickness_scale = thickness_scale
+        if self._model is not None:
+            self._render_model()
+
+    def set_lighting_enabled(self, enabled):
+        self._lighting_enabled = bool(enabled)
         if self._model is not None:
             self._render_model()
 
@@ -206,18 +223,51 @@ class Viewer3D(QtInteractor):
         )
 
     def _render_model(self, reset_camera=False):
+        if self._model is None:
+            return
+
         self.clear()
         self._apply_anti_aliasing()
+
         transformed_model = self._model.transform(
             self._transform_matrix,
             inplace=False,
         )
+        self._apply_lighting(transformed_model)
+
         add_arterial_mesh(
             self,
             transformed_model,
             self._color_map,
             thickness_scale=self._thickness_scale,
+            use_tubes=True,
+            shading=self._shading,
+            lighting=self._lighting_enabled,
         )
+
         if reset_camera:
             self.reset_camera()
+
         self.render()
+
+    def _apply_lighting(self, model=None):
+        if self._light is not None and hasattr(self, "renderer"):
+            self.renderer.RemoveLight(self._light)
+            self._light = None
+
+        target = model if model is not None else self._model
+        if target is None or not self._lighting_enabled:
+            return
+
+        center = np.asarray(target.center, dtype=float)
+        distance = max(target.length, 1.0)
+
+        self._light = pv.Light(
+            light_type="scene light",
+            position=center + distance * np.array([1.0, 1.0, 1.0]),
+            focal_point=center,
+            color="white",
+            intensity=1.0,
+        )
+
+        self.add_light(self._light)
