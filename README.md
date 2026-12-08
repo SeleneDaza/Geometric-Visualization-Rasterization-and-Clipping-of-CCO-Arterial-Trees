@@ -1,134 +1,155 @@
-# Geometric Visualization, Rasterization and Clipping of CCO Arterial Trees
+# Visualização 3D Avançada de Árvores CCO: Visibilidade, Iluminação e Ray Tracing (TP2)
 
-Aplicação interativa desenvolvida em Python para a visualização, rasterização, transformação afim e recorte de árvores arteriais sintéticas 2D e 3D geradas pelo algoritmo *Constrained Constructive Optimization* (CCO). Trabalho Prático 1 (TP1) da disciplina de Computação Gráfica.
+Aplicação interativa em Python para visualização científica 2D e 3D de árvores arteriais geradas por *Constrained Constructive Optimization* (CCO), evoluindo o visualizador do TP1 com representação geométrica por tubos triangulados, remoção de superfícies escondidas, fontes de luz e sombreamento, transparência com ordenação por profundidade, mapeamento de textura, seleção por Ray Casting, módulo de Ray Tracing e análise científica.
 
 ---
 
-## 👥 Integrantes do Grupo
+## Integrantes do Grupo
 * Arian Selene Daza Ochoa
 * Bianca Barreto Leme
 * Karina Miyu Kinukawa
 
 ---
 
-## 🛠️ Tecnologia Gráfica e Bibliotecas Utilizadas
-* **Linguagem:** Python 3.10+
-* **Interface Gráfica (GUI):** PyQt5 / PySide2
-* **Manipulação de Dados Geométricos / VTK:** `vtk` ou parsers dedicados para leitura de malhas estruturadas/poligonais.
-* **Processamento Numérico:** `numpy` para representação matricial de transformações afins (homogêneas) e cálculos vetoriais.
+## Tecnologia Gráfica e Dependências
+
+* **Linguagem:** Python 3.12+
+* **Tecnologia gráfica principal:** PyVista (sobre VTK/OpenGL2) integrado à GUI Qt via `pyvistaqt` e `PySide6`.
+* **Bibliotecas e versões testadas:**
+  * `PySide6==6.12.1`
+  * `pyvista==0.49.3`
+  * `pyvistaqt==0.14.1`
+  * `vtk==9.7.2`
+  * `numpy==2.5.5`
+  * `matplotlib==3.11.2`
+  * `pillow==13.0.0` (opcional para geração de animações GIF)
 
 ---
 
-## 📂 Estrutura Final do Repositório
+## Instalação e Execução
 
-```text
-Grupo_XX/
-│
-├── src/
-│   ├── main.py
-│   │
-│   ├── core/
-│   │   ├── loader.py
-│   │   ├── model.py
-│   │   └── statistics.py
-│   │
-│   ├── visualization/
-│   │   ├── viewer_3d.py
-│   │   ├── camera.py
-│   │   └── transformations.py
-│   │
-│   ├── rasterization/
-│   │   ├── bresenham.py
-│   │   ├── scanline.py
-│   │   └── antialiasing.py
-│   │
-│   ├── clipping/
-│   │   ├── cohen_sutherland.py
-│   │   ├── liang_barsky.py
-│   │   └── sutherland_hodgman.py
-│   │
-│   └── interface/
-│       └── controls.py
-│
-├── data/
-│   ├── 3D/
-│   │   └── tree3D_Nterm064.vtk
-│   └── 2D/
-│       └── tree2D_Nterm032.vtk
-│
-├── report/
-│   ├── relatorio.tex
-│   ├── relatorio.pdf
-│   └── figures/
-│
-├── presentation/
-│   ├── apresentacao.tex
-│   └── apresentacao.pdf
-│
-└── README.md
+1. Crie e ative um ambiente virtual na raiz do repositório:
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
 ```
 
----
-
-## ⚙️ Dependências e Instalação
-
-Certifique-se de ter o Python instalado em seu ambiente. Instale as dependências executando:
-
+2. Instale as dependências:
 ```bash
 pip install -r requirements.txt
 ```
-*(Principais dependências: `numpy`, `PyQt5`, `vtk`)*
 
----
-
-## 🚀 Como Executar o Programa
-
-1. Navegue até a pasta raiz do projeto.
-2. Execute o script principal através do terminal:
-
+3. Execute a aplicação principal:
 ```bash
 python src/main.py
 ```
 
----
-
-## 📂 Localização dos Arquivos VTK
-Os modelos de teste fornecidos pelo laboratório devem estar localizados nos diretórios padrão:
-* Árvores 2D: `data/2D/` (ex: `tree2D_Nterm008.vtk`, `tree2D_Nterm032.vtk`, etc.)
-* Árvores 3D: `data/3D/` (ex: `tree3D_Nterm064.vtk`, `tree3D_Nterm256.vtk`, etc.)
+4. Execute a suíte de testes unitários:
+```bash
+python -m unittest discover -s tests -v
+```
 
 ---
 
-## ⌨️ Controles de Teclado e Mouse
+## Localização Esperada dos Arquivos VTK
 
-* **Arrastar com botão esquerdo do mouse:** Rotaciona a visualização 3D / Panorâmica 2D.
-* **Scroll do Mouse (Rodinha):** Ampliar / Reduzir zoom ($\text{Zoom In} / \text{Zoom Out}$).
-* **Teclas `R` / `r`:** Reseta a câmera e a matriz de transformação para o estado original.
-* **Teclas `1`, `2`, `3`:** Alterna entre os modos de visualização (Rasterização Bresenham, Contínuo Vetorial, Preenchimento por Scanline).
-* **Tecla `C`:** Ativa/Desativa o modo de recorte interativo (Cohen-Sutherland / Liang-Barsky).
-* **Tecla `Esc`:** Fecha a aplicação.
+* Árvores 2D: `data/2D/` (ex.: `tree2D_Nterm008.vtk` até `tree2D_Nterm256.vtk`)
+* Árvores 3D: `data/3D/` (ex.: `tree3D_Nterm016.vtk` até `tree3D_Nterm512.vtk`)
+
+Também é possível carregar outros arquivos ou pastas `.vtk` diretamente pelos botões **Adicionar arquivos** e **Adicionar pasta** na barra lateral.
 
 ---
 
-## 🧪 Roteiro Mínimo para Teste das Funcionalidades
+## Estrutura do Projeto
 
-1. **Carregamento de Dados:** Abra o programa, acesse o menu superior e selecione um arquivo `.vtk` na pasta `data/2D/` ou `data/3D/`.
-2. **Transformações Afins:** Utilize os sliders na interface lateral para aplicar translação $(t_x, t_y)$, escala ($s$) e rotação ($\theta$) em tempo real na árvore arterial.
-3. **Rasterização:** Pressione o atalho correspondente para alternar a renderização dos segmentos utilizando o algoritmo de linha de Bresenham.
-4. **Recorte (Clipping):** Defina uma janela de recorte retangular na tela e alterne entre os algoritmos Cohen-Sutherland e Liang-Barsky para observar o comportamento do recorte dos ramos vasculares.
+```text
+├── src/
+│   ├── main.py
+│   ├── core/
+│   │   └── loader.py
+│   ├── visualization/
+│   │   ├── geometry.py              # Geração da malha tubular 3D triangulada
+│   │   ├── arterial_renderer.py     # Pipeline de renderização 2D e 3D
+│   │   ├── viewer_3d.py             # Visualizador 3D integrado
+│   │   ├── viewer_2d.py             # Visualizador 2D (TP1)
+│   │   ├── affine_transform.py      # Matrizes homogêneas 2D/3D
+│   │   ├── transparency.py          # Alpha Blending (equação Over)
+│   │   ├── textures.py              # Coordenadas UV, texturas procedurais e bilinear filtering
+│   │   ├── ray_casting.py           # Raio P(t)=O+tD e interseção raio-cilindro
+│   │   ├── ray_tracer.py            # Mini Ray Tracer recursivo (sombras e reflexões)
+│   │   └── scientific_analysis.py   # Filtro por raio, destaque de vasos e métricas
+│   ├── visibility/
+│   │   ├── backface_culling.py      # Critério N·V > 0 e culling em VTK
+│   │   ├── z_buffer.py              # Controle de Depth Test e simulação didática
+│   │   └── painter.py               # Ordenação por profundidade (Painter's Algorithm)
+│   ├── lighting/
+│   │   ├── lights.py                # Luz pontual e direcional configurável
+│   │   └── shading.py               # Flat, Gouraud, Phong e modelo local
+│   ├── rasterization/               # Bresenham e Scanline (TP1)
+│   ├── clipping/                    # Cohen-Sutherland, Liang-Barsky, Sutherland-Hodgman (TP1)
+│   └── interface/
+│       ├── main_window.py
+│       ├── visualization_surface.py
+│       ├── transform_panel.py
+│       ├── didactic_panel.py
+│       └── ray_tracing_dialog.py
+├── data/
+├── tests/
+├── report/
+│   ├── relatorio.tex
+│   └── figures/
+├── presentation/
+│   ├── apresentacao.tex
+│   └── figures/
+└── demo/
+    └── video.gif
+```
 
 ---
 
-## 🔍 Funcionalidades: Implementação Própria vs. Bibliotecas
+## Controles de Teclado e Mouse
 
-* **Implementados pelo Grupo (Lógica Core de Computação Gráfica):**
-  * Algoritmo de Linha de Bresenham (geração de pixels a partir de pontos extremos).
-  * Preenchimento de regiões poligonais por *Scanline*.
-  * Algoritmo de recorte de segmentos Cohen-Sutherland (com codificação de região por *outcodes*).
-  * Algoritmo de recorte paramétrico de Liang-Barsky.
-  * Algoritmo de recorte de polígonos Sutherland-Hodgman.
-  * Composição de matrizes de transformação afim em coordenadas homogêneas (2D e 3D).
+### Modo 3D
+* **Arrastar com botão esquerdo:** Rotacionar câmera ao redor da árvore arterial.
+* **Scroll vertical do mouse:** Zoom In / Zoom Out.
+* **Scroll horizontal do mouse:** Translação lateral no plano da câmera.
+* **Clique esquerdo simples (com Ray Casting ativo):** Seleciona o vaso intersectado por $\mathbf{P}(t) = \mathbf{O} + t\mathbf{D}$ e exibe seus atributos.
+* **Painel "Transformar cena":** Sliders de translação, rotação, escala, 4 vistas predefinidas (`Isométrica`, `Superior`, `Frontal`, `Lateral`) e projeção ortográfica/perspectiva.
+* **`Alt + Setas / PageUp / PageDown`:** Translação incremental nos eixos X, Y e Z.
 
-* **Realizados com Auxílio de Bibliotecas:**
-  * Carregamento de arquivos estruturados e parsing básico do formato VTK (`vtk`).
-  * Construção de elementos de interface gráfica de usuário (janelas, botões e sliders via `PyQt5`).
+### Modo 2D (TP1 preservado)
+* **`I`:** Inspetor de artérias (Bresenham).
+* **`R`:** Delimitação de ROI (Scanline Fill).
+* **`C` / `E`:** Recorte de segmentos (Cohen-Sutherland / Liang-Barsky) e destaque externo.
+* **`H`:** Recorte poligonal (Sutherland-Hodgman).
+
+---
+
+## Roteiro Mínimo para Teste das Funcionalidades (TP2)
+
+1. **Carregar árvore CCO 3D:** Inicie a aplicação, selecione `tree3D_Nterm064.vtk` (ou `tree3D_Nterm512.vtk`) e clique em **Carregar modelo**. Observe a malha tubular triangulada, as métricas geométricas e a codificação por cor/espessura do raio.
+2. **Navegar pela cena:** Rotacione com o mouse, aplique zoom e abra **Transformar cena** para alternar entre as vistas predefinidas e projeção perspectiva/ortográfica.
+3. **Alternar técnicas de visibilidade:** Na seção **Remoção de superfícies (3D)**, ative/desative **Back-Face Culling** (observando a contagem ao vivo de faces $\mathbf{N} \cdot \mathbf{V} > 0$), desmarque **Z-Buffer (Depth Test)** para observar artefatos de oclusão, e ative **Painter's Algorithm** para restaurar a ordenação back-to-front.
+4. **Mudar iluminação e sombreamento:** Alterne entre **Flat**, **Gouraud** e **Phong**; altere o tipo de luz (`Pontual` / `Direcional`), posição X/Y/Z, intensidade e componentes difusa ($k_d$), especular ($k_s$) e brilho ($n$).
+5. **Testar transparência (Opcional):** Na seção **Transparência**, selecione `0.60` ou `0.25` e alterne o checkbox **Painter's Algorithm** para observar o impacto da ordem de desenho na composição alfa.
+6. **Visualizar texturas (Opcional):** Em **Mapeamento de Textura**, selecione **Plano de referência**, **Domínio de perfusão** ou **Superfície dos vasos** e alterne **Bilinear Filtering**.
+7. **Selecionar vaso por Ray Casting (Opcional):** Marque **Selecionar vaso por clique**, clique em qualquer segmento da árvore para destacá-lo e visualizar seu raio, comprimento e distância paramétrica $t$.
+8. **Executar demo de Ray Tracing e extras (Opcional):** Clique em **Abrir demo de Ray Tracing** para comparar Ray Casting vs. Ray Tracing (sombras + reflexões). Ajuste o **Filtro raio mín./máx.**, ative **Destacar maiores vasos** ou clique em **Exportar captura (PNG)**.
+
+---
+
+## Implementação Própria vs. Bibliotecas
+
+| Funcionalidade | Implementado pelo Grupo | Executado por Biblioteca (PyVista/VTK/PySide6) |
+| :--- | :--- | :--- |
+| **Leitura VTK e cena base** | Análise de dimensão por SVD, contagem de segmentos e métricas vasculares (`loader.py`, `scientific_analysis.py`). | Parsing `.vtk` e buffers de malha (`pyvista.read`). |
+| **Geometria tubular 3D** | Escalonamento relativo de raios (`_effective_tube_radii`) e atribuição escalar por célula (`geometry.py`). | Extrusão de tubos triangulados, tampas e normais (`pv.Line.tube`, `compute_normals`). |
+| **Back-Face Culling** | Cálculo explícito em NumPy de centróides, normais e sinal de $\mathbf{N} \cdot \mathbf{V}$ (`compute_backface_visibility`). | Descarte em GPU via `actor.prop.culling = "back"`. |
+| **Z-Buffer (Depth Test)** | Simulador didático em software (`simulate_z_buffer_test`) e controle de render passes para comparação visual. | Teste de profundidade em hardware OpenGL / `vtkRenderStepsPass`. |
+| **Painter's Algorithm** | Ordenação back-to-front explícita em NumPy sobre objetos e células triangulares (`sort_by_depth`, `sort_polydata_by_depth`). | Rasterização ordenada dos triângulos submetidos ao pipeline OpenGL. |
+| **Iluminação e Sombreamento** | Equação local de Phong em Python (`compute_phong_illumination`) e controle paramétrico de luzes/materiais. | Interpolação Flat/Gouraud/Phong em shaders VTK e objeto `pv.Light`. |
+| **Transparência (Alpha)** | Equação Over e composição por camadas em Python (`alpha_composite`, `compose_layers`). | Mistura de fragmentos em framebuffer OpenGL (`vtkTranslucentPass`). |
+| **Mapeamento de Textura** | Geração de texturas procedurais, coordenadas UV planares/esféricas e interpolação bilinear em CPU (`sample_bilinear`). | Aplicação de textura em GPU e flag `texture.interpolate`. |
+| **Ray Casting (Picking 3D)** | Construção do raio $\mathbf{P}(t)=\mathbf{O}+t\mathbf{D}$ e teste analítico raio-cilindro finito (`intersect_ray_cylinder`). | Transformação inversa tela-mundo (`DisplayToWorld`) da câmera VTK. |
+| **Ray Tracing (Demo)** | Motor completo em Python/NumPy: raios primários, sombras, reflexões recursivas e Phong (`ray_tracer.py`). | Exibição da imagem RGB resultante em diálogo `PySide6`. |
+| **Interface e Visualização 2D** | Bresenham, Scanline, Cohen-Sutherland, Liang-Barsky, Sutherland-Hodgman e matrizes homogêneas (TP1). | Widgets Qt (`PySide6`) e viewport (`pyvistaqt.QtInteractor`). |

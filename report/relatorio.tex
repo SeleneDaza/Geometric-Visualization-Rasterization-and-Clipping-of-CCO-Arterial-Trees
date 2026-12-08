@@ -1,0 +1,202 @@
+\documentclass[11pt, a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{geometry}
+\geometry{a4paper, top=2.5cm, bottom=2.5cm, left=2.0cm, right=2.0cm}
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage[colorlinks=true, linkcolor=ufopred, citecolor=deepnavy, urlcolor=ufopred]{hyperref}
+
+\definecolor{ufopred}{RGB}{140, 29, 36}
+\definecolor{deepnavy}{RGB}{20, 35, 60}
+\definecolor{lightgray}{RGB}{245, 247, 250}
+\definecolor{darkslate}{RGB}{30, 40, 50}
+
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{14pt}
+\rhead{\textcolor{darkslate}{\small \textbf{Plataforma CCO/UFOP} - TP2 Computação Gráfica}}
+\lhead{\textcolor{darkslate}{\small Visualização 3D Avançada: Visibilidade e Iluminação}}
+\cfoot{\thepage}
+
+\tcbuselibrary{skins, breakable}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE \bfseries \textcolor{ufopred}{Visualização 3D Avançada de Árvores Arteriais CCO: Visibilidade, Iluminação e Ray Tracing}}\\[0.4cm]
+  {\large \textbf{Arian Selene Daza Ochoa}$^{1}$, \textbf{Bianca Barreto Leme}$^{1}$, \textbf{Karina Miyu Kinukawa}$^{1}$}\\[0.1cm]
+  {\small Orientador: \textbf{Prof. Dr. Rafael Alves Bonfim de Queiroz}$^{1}$}\\[0.2cm]
+  {\small $^{1}$Departamento de Computação (DECOM) - Universidade Federal de Ouro Preto (UFOP)\\[0.1cm]
+  \texttt{\{arian.ochoa, bianca.leme, karina.kinukawa\}@aluno.ufop.edu.br}, \texttt{rafael.queiroz@ufop.edu.br}}\\[0.4cm]
+\end{center}
+
+\begin{tcolorbox}[colback=lightgray, colframe=deepnavy, arc=3pt, title=\textbf{RESUMO}, fonttitle=\bfseries]
+\small
+\textbf{Contexto:} A inspeção científica tridimensional de redes vasculares geradas pelo método \textit{Constrained Constructive Optimization} (CCO) requer representações volumétricas coerentes para análise morfológica e estrutural.
+
+\textbf{Objetivo:} Este artigo apresenta a evolução do visualizador CCO/UFOP (TP1) para uma aplicação 3D avançada (TP2), incorporando malhas tubulares trianguladas, técnicas de remoção de superfícies escondidas (Back-Face Culling, Z-Buffer e Painter's Algorithm), modelos de iluminação e sombreamento (Flat, Gouraud e Phong), transparência alfa, mapeamento de textura com filtragem bilinear, seleção por Ray Casting e uma demonstração comparativa com Ray Tracing recursivo.
+
+\textbf{Metodologia:} Sobre a arquitetura modular em Python (\texttt{PySide6}, \texttt{PyVista/VTK} e \texttt{NumPy}), os esqueletos 1D dos arquivos VTK foram convertidos em cilindros triangulados fechados com normais consistentes, integrados a algoritmos implementados explicitamente pelo grupo para classificação $\mathbf{N} \cdot \mathbf{V}$, ordenação por profundidade, composição alfa, geração UV, interseção analítica raio-cilindro e traçado recursivo de raios.
+
+\textbf{Resultados:} Experimentos com árvores CCO de $N_{\text{term}} = 16$ a $512$ evidenciaram o descarte médio de aproximadamente 50\% das faces via Back-Face Culling, a necessidade do Z-Buffer ou da ordenação back-to-front em cenas translúcidas, a nitidez especular superior do modelo de Phong sobre superfícies cilíndricas e a diferença física entre Ray Casting e Ray Tracing com sombras e reflexões.
+
+\textbf{Palavras-Chave:} Computação Gráfica 3D; Visibilidade; Sombreamento de Phong; Ray Casting; Ray Tracing; Árvores CCO.
+\end{tcolorbox}
+
+\section{Introdução e Objetivos}
+A visualização científica de árvores vasculares sintéticas produzidas pela \textbf{Plataforma CCO/UFOP} desempenha papel central na compreensão de redes arteriais geradas por otimização construtiva \cite{schreiner1993}. Enquanto o Trabalho Prático 1 (TP1) concentrou-se em rasterização, transformações afins e recorte bidimensional sobre segmentos unidimensionais, a análise tridimensional realista exige superfícies fechadas que respondam adequadamente à luz e resolvam corretamente a oclusão entre ramos sobrepostos.
+
+O objetivo deste Trabalho Prático 2 (TP2) é consolidar o pipeline gráfico 3D completo em uma aplicação única e interativa, contemplando todos os módulos obrigatórios e opcionais:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Geometria 3D tubular:} conversão de modelos CCO em formato VTK para cilindros triangulados com tampas, normais orientadas e codificação de espessura pelo raio;
+  \item \textbf{Remoção de superfícies escondidas:} implementação e comparação visual entre Back-Face Culling, Z-Buffer (Depth Test) e Painter's Algorithm;
+  \item \textbf{Iluminação e sombreamento:} fonte de luz configurável (pontual ou direcional) e comparação entre Flat, Gouraud e Phong com ajuste de componentes difusa e especular;
+  \item \textbf{Recursos avançados (opcionais):} transparência por Alpha Blending ordenada por profundidade, mapeamento de textura com filtragem bilinear, seleção de vasos por Ray Casting, mini Ray Tracer recursivo e análise científica (filtro por raio, destaque dos maiores vasos, métricas geométricas e exportação de imagens).
+\end{itemize}
+
+\section{Fundamentação Teórica: CCO e Técnicas de Computação Gráfica}
+
+\subsection{Representação Geométrica de Árvores CCO}
+Os arquivos VTK fornecidos representam a árvore arterial como um grafo $G = (V, E)$ em $\mathbb{R}^3$, com atributo escalar \texttt{raio} ($r_e$) associado a cada segmento $e \in E$. Para viabilizar iluminação e visibilidade em superfície, cada segmento $(P_0, P_1)$ é convertido em um cilindro triangulado fechado de raio efetivo $r_{\text{eff}} = \bar{r} \cdot (r_e / \bar{r})^s \cdot \lambda$, onde $\lambda = 0{,}0025$ compatibiliza a escala de milímetros dos raios com as coordenadas métricas da malha e $s \in [0, 2]$ ajusta o contraste visual de calibre.
+
+\subsection{Remoção de Superfícies Escondidas}
+As três técnicas de visibilidade atuam em estágios distintos e complementares do pipeline \cite{foley2013}:
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Back-Face Culling (espaço do objeto/câmera):} em malhas fechadas e orientadas, cada triângulo possui normal externa $\mathbf{N}$ e vetor de visão $\mathbf{V} = \frac{\mathbf{E} - \mathbf{C}}{\|\mathbf{E} - \mathbf{C}\|}$ (da face para o observador $\mathbf{E}$). Faces com $\mathbf{N} \cdot \mathbf{V} \le 0$ estão voltadas para longe da câmera e são descartadas antes da rasterização. É complementar ao Z-Buffer por reduzir cerca de metade dos triângulos enviados ao rasterizador, porém não resolve oclusão entre múltiplas faces frontais de ramos distintos.
+  \item \textbf{Z-Buffer / Depth Test (espaço de imagem):} armazena a menor profundidade $z(x,y)$ por pixel. Um novo fragmento só sobrescreve o framebuffer se $z_{\text{frag}} < z_{\text{buf}}(x,y)$. Resolve oclusões arbitrárias entre objetos opacos com complexidade $O(1)$ por fragmento, mas falha em superfícies semitransparentes porque objetos próximos gravados antes bloqueiam ou distorcem a mistura de objetos distantes.
+  \item \textbf{Painter's Algorithm (espaço do objeto):} ordena primitivas da maior para a menor profundidade em relação à câmera (\textit{back-to-front}). Embora apresente custo $O(N \log N)$ e limitações em polígonos ciclicamente sobrepostos, é indispensável para composição alfa correta em transparência.
+\end{enumerate}
+
+\subsection{Iluminação Local e Modelos de Sombreamento}
+O modelo de reflexão de Phong combina iluminação ambiente, difusa (Lambertiana) e especular:
+\begin{equation}
+  I = k_a I_a + I_L \left[ k_d (\mathbf{N} \cdot \mathbf{L})_+ + k_s (\mathbf{R} \cdot \mathbf{V})_+^n \right], \quad \mathbf{R} = 2(\mathbf{N} \cdot \mathbf{L})\mathbf{N} - \mathbf{L}
+\end{equation}
+onde $k_a, k_d, k_s$ são os coeficientes de reflexão e $n$ o expoente de brilho especular. Os três modelos de sombreamento diferem em onde a equação é avaliada: \textbf{Flat} calcula uma única cor por triângulo (evidenciando facetas dos cilindros); \textbf{Gouraud} avalia a luz nos vértices e interpola cores baricentricamente (suaviza facetas, mas atenua picos especulares pequenos); e \textbf{Phong} interpola as normais ao longo do triângulo e avalia a iluminação por fragmento, preservando reflexos especulares nítidos nos vasos.
+
+\subsection{Transparência, Textura, Ray Casting e Ray Tracing}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Alpha Blending:} a composição entre cor entrante $(\mathbf{C}_{\text{src}}, \alpha)$ e cor já acumulada $\mathbf{C}_{\text{dst}}$ segue o operador \textit{Over}:
+  \begin{equation}
+    \mathbf{C}_{\text{out}} = \alpha \mathbf{C}_{\text{src}} + (1 - \alpha)\mathbf{C}_{\text{dst}}
+  \end{equation}
+  Como a operação não é comutativa, exige desenho \textit{back-to-front} (Painter's Algorithm).
+  \item \textbf{Mapeamento de Textura:} associa vértices 3D a coordenadas bidimensionais $(u, v) \in [0, 1]^2$ por projeção planar (plano de referência e vasos) ou esférica (domínio de perfusão). Na filtragem \textit{nearest-neighbor}, seleciona-se o texel mais próximo; no \textit{bilinear filtering}, realiza-se interpolação linear dupla nos quatro texels vizinhos em $u$ e $v$, eliminando serrilhamento em ampliações.
+  \item \textbf{Ray Casting (Seleção 3D):} a posição de clique $(x_{\text{px}}, y_{\text{px}})$ é projetada dos planos \textit{near} e \textit{far} para o espaço mundo via transformação inversa View-Projection, definindo $\mathbf{P}(t) = \mathbf{O} + t\mathbf{D}$. Para cada segmento cilíndrico $(A, B)$ de eixo unitário $\hat{\mathbf{u}}$ e raio $r$, decompõe-se $\mathbf{D}_\perp = \mathbf{D} - (\mathbf{D}\cdot\hat{\mathbf{u}})\hat{\mathbf{u}}$ e $\mathbf{w}_\perp = (\mathbf{O}-A) - ((\mathbf{O}-A)\cdot\hat{\mathbf{u}})\hat{\mathbf{u}}$, resolvendo $\|\mathbf{w}_\perp + t\mathbf{D}_\perp\|^2 = r^2$ e verificando $0 \le s(t) \le L$ além dos discos das tampas.
+  \item \textbf{Ray Tracing Recursivo:} estende o Ray Casting lançando raios secundários de sombra em direção à fonte de luz e raios refletidos na direção $\mathbf{R} = \mathbf{D} - 2(\mathbf{D}\cdot\mathbf{N})\mathbf{N}$, ponderados pela refletividade da superfície.
+\end{itemize}
+
+\section{Metodologia e Arquitetura da Aplicação}
+A aplicação foi organizada em módulos especializados sob \texttt{src/}, distinguindo claramente a lógica implementada pelo grupo das rotinas executadas pelo \texttt{PyVista/VTK} e \texttt{PySide6} (Tabela~\ref{tab:impl_vs_lib}).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Separação entre algoritmos implementados pelo grupo e suporte de bibliotecas.}
+  \label{tab:impl_vs_lib}
+  \begin{tabularx}{\textwidth}{l X X}
+    \toprule
+    \textbf{Módulo} & \textbf{Implementação Própria (Python/NumPy)} & \textbf{Biblioteca (VTK / PyVista / PySide6)} \\
+    \midrule
+    Geometria 3D & Escalonamento relativo de raios (\texttt{geometry.py}) e filtragem por calibre (\texttt{scientific\_analysis.py}). & Leitura \texttt{.vtk}, extrusão tubular, tampas e normais. \\
+    Visibilidade & Classificação $\mathbf{N}\cdot\mathbf{V}$, simulador Z-Buffer e ordenação Painter em células (\texttt{visibility/}). & Culling OpenGL (\texttt{prop.culling}) e \texttt{vtkRenderStepsPass}. \\
+    Iluminação & Equação local de Phong (\texttt{compute\_phong\_illumination}) e controle paramétrico (\texttt{lighting/}). & Shaders Flat/Gouraud/Phong e \texttt{pv.Light}. \\
+    Transparência & Equação Over e composição ordenada (\texttt{transparency.py}). & \texttt{vtkTranslucentPass} sem escrita no Z-buffer. \\
+    Texturas & Texturas procedurais, UV planar/esférico e \texttt{sample\_bilinear} (\texttt{textures.py}). & Amostragem em GPU e \texttt{texture.interpolate}. \\
+    Ray Casting & Construção do raio e interseção analítica raio-cilindro finito (\texttt{ray\_casting.py}). & Conversão tela-mundo (\texttt{DisplayToWorld}). \\
+    Ray Tracing & Traçador recursivo completo: raios primários, sombras e reflexões (\texttt{ray\_tracer.py}). & Exibição da imagem RGB no diálogo Qt. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Resultados: Comparação Visual e Experimentos}
+
+\subsection{Visibilidade: Z-Buffer, Back-Face Culling e Painter's Algorithm}
+A Figura~\ref{fig:visibility} demonstra a árvore CCO \texttt{tree3D\_Nterm064.vtk} (5.588 faces triangulares) sob três regimes. Com o Z-Buffer ativo, ramos anteriores ocluem corretamente ramos posteriores. Ao desabilitar a escrita de profundidade (\texttt{Z-Buffer DESATIVADO}), triângulos mais distantes desenhados posteriormente sobrescrevem o tronco principal. A ativação do \texttt{Painter's Algorithm} ordena os triângulos \textit{back-to-front} e recupera a visibilidade correta sem depender do Z-Buffer. Na mesma cena, o cálculo explícito de Back-Face Culling classificou cerca de 48\% a 51\% das faces como frontais ($\mathbf{N} \cdot \mathbf{V} > 0$) conforme o ângulo da câmera, descartando o restante.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/visibility_comparison.png}
+  \caption{Comparação visual de remoção de superfícies escondidas em \texttt{tree3D\_Nterm064.vtk}: Z-Buffer ativo (esquerda), Z-Buffer desativado com erro de oclusão (centro) e correção via Painter's Algorithm (direita).}
+  \label{fig:visibility}
+\end{figure}
+
+\subsection{Iluminação e Modelos de Sombreamento}
+A Figura~\ref{fig:shading} compara Flat, Gouraud e Phong em \texttt{tree3D\_Nterm016.vtk} com componente especular ativa ($k_d = 0{,}75$, $k_s = 0{,}65$, $n = 36$). No sombreamento Flat, cada faceta longitudinal do cilindro exibe tom constante; Gouraud suaviza as transições cromáticas, mas difunde o brilho; Phong preserva o destaque especular contínuo ao longo do eixo tubular.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/shading_comparison.png}
+  \caption{Comparação entre modelos de sombreamento Flat, Gouraud e Phong sobre tubos CCO triangulados.}
+  \label{fig:shading}
+\end{figure}
+
+\subsection{Transparência e Mapeamento de Textura}
+Para transparência (Figura~\ref{fig:transp}), desativou-se o passo independente de ordem padrão do VTK (\textit{OIT}) em favor do \texttt{vtkTranslucentPass}, evidenciando a composição alfa em $\alpha = 0{,}60$ e $\alpha = 0{,}25$ ordenada pelo Painter's Algorithm. Na Figura~\ref{fig:texture}, a textura procedural de baixa resolução ($32 \times 32$) aplicada ao plano de referência mostra bordas serrilhadas em \textit{nearest-neighbor} e transição suave com \textit{bilinear filtering}, além de mapeamento UV esférico sobre o domínio de perfusão.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figures/transparency_comparison.png}
+  \caption{Transparência por Alpha Blending com ordenação back-to-front para $\alpha = 0{,}60$ e $\alpha = 0{,}25$.}
+  \label{fig:transp}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/texture_comparison.png}
+  \caption{Mapeamento de textura: plano com amostragem \textit{nearest-neighbor} (esquerda), \textit{bilinear filtering} (centro) e domínio esférico de perfusão com UV esférico (direita).}
+  \label{fig:texture}
+\end{figure}
+
+\subsection{Ray Casting, Ray Tracing e Recursos Científicos}
+A Figura~\ref{fig:rc} ilustra a seleção por Ray Casting do segmento raiz (\texttt{Vaso \#0}, $r = 0{,}687$), destacando o cilindro atingido e o raio traçado. A Figura~\ref{fig:rt} compara, na resolução $240 \times 170$, o Ray Casting ($40.800$ raios primários) contra o Ray Tracing recursivo ($77.016$ raios totais, profundidade máxima 2), onde surgem sombras projetadas no plano quadriculado e reflexões na esfera e no piso. Por fim, a Figura~\ref{fig:sci} apresenta o destaque dos 15\% maiores vasos e o filtro por intervalo de raio $[35\%, 100\%]$, acompanhado de métricas geométricas automáticas ($L_{\text{total}}$, volume estimado $\sum \pi r^2 L$, bifurcações e terminais).
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[t]{0.38\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/ray_casting_picking.png}
+    \caption{Seleção por Ray Casting do vaso raiz.}
+    \label{fig:rc}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.60\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/ray_tracing_comparison.png}
+    \caption{Comparação Ray Casting vs. Ray Tracing recursivo.}
+    \label{fig:rt}
+  \end{minipage}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/scientific_extras.png}
+  \caption{Análise científica 3D: destaque dos maiores vasos (esquerda) e filtro por faixa de raio (direita).}
+  \label{fig:sci}
+\end{figure}
+
+\section{Discussão: Limitações, Custo e Relação com Árvores CCO}
+Em relação ao custo computacional, a rasterização por hardware (OpenGL via VTK) processa árvores de $N_{\text{term}} = 512$ ($1.023$ segmentos, $\approx 45$ mil triângulos) em tempo real, mesmo com reordenação Painter em \texttt{NumPy} (poucos milissegundos). Contudo, a construção de cilindros independentes sem junções esféricas pode exibir pequenas fendas em bifurcações agudas quando observadas em zoom extremo.
+
+No caso do Ray Tracing, o traçador implementado em Python puro escala com $O(W \cdot H \cdot N_{\text{primitivas}} \cdot d)$, levando cerca de $2{,}5\text{ s}$ em $140 \times 100$ para 4 primitivas. Aplicá-lo diretamente a uma árvore CCO completa com $1.023$ cilindros exigiria estruturas de aceleração espacial (como \textit{BVH} ou \textit{Octree}) e paralelização em GPU (\textit{compute shaders}/RT cores) para atingir interatividade, embora permita simular sombras próprias entre ramos densos e oclusões realistas em análises visuais de alta fidelidade.
+
+\section{Conclusão}
+A aplicação desenvolvida integra de forma unificada os módulos obrigatórios e opcionais do TP2 sobre a base do TP1, demonstrando experimentalmente como geometria tubular 3D, remoção de superfícies escondidas, iluminação local, transparência ordenada, texturas, Ray Casting e Ray Tracing se complementam na visualização científica de árvores vasculares CCO.
+
+\begin{thebibliography}{99}
+  \bibitem{foley2013} HUGHES, J. F. et al. \textbf{Computer Graphics: Principles and Practice}. 3. ed. Boston: Addison-Wesley, 2013.
+  \bibitem{schreiner1993} SCHREINER, W.; BUXBAUM, P. Computer-optimization of vascular trees. \textbf{IEEE Transactions on Biomedical Engineering}, v. 40, n. 5, p. 482--491, 1993.
+  \bibitem{phong1975} PHONG, B. T. Illumination for computer generated pictures. \textbf{Communications of the ACM}, v. 18, n. 6, p. 311--317, 1975.
+  \bibitem{whitted1980} WHITTED, T. An improved illumination model for shaded display. \textbf{Communications of the ACM}, v. 23, n. 6, p. 343--349, 1980.
+\end{thebibliography}
+
+\end{document}
