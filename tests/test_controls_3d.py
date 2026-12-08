@@ -19,9 +19,17 @@ class Controls3DTests(unittest.TestCase):
             loader=object() if has_loader else None,
             _current_dimension=dimension,
             shading_selector=SimpleNamespace(currentData=lambda: "gouraud"),
+            light_type_selector=SimpleNamespace(currentData=lambda: "directional"),
+            light_x_slider=SimpleNamespace(value=lambda: 50),
+            light_y_slider=SimpleNamespace(value=lambda: -100),
+            light_z_slider=SimpleNamespace(value=lambda: 150),
+            diffuse_slider=SimpleNamespace(value=lambda: 80),
+            specular_slider=SimpleNamespace(value=lambda: 60),
+            shininess_slider=SimpleNamespace(value=lambda: 40),
             shading_title=Mock(),
             lighting_title=Mock(),
             lighting_checkbox=Mock(),
+            _lighting_extra_widgets=[Mock()],
             visibility_title=Mock(),
             backface_culling_checkbox=Mock(),
             z_buffer_checkbox=Mock(),
@@ -107,6 +115,24 @@ class Controls3DTests(unittest.TestCase):
             {"front_count": 120, "back_count": 80, "total_faces": 200},
         )
         window_3d.visibility_stats_label.setText.assert_called_once()
+
+    def test_lighting_configuration_delegates_to_viewer_3d(self):
+        window_3d, viewer_3d = self._window(3, has_loader=True)
+        MainWindow._update_light_type(window_3d)
+        MainWindow._update_light_intensity(window_3d, 150)
+        MainWindow._update_light_position(window_3d)
+        MainWindow._update_material_properties(window_3d)
+        MainWindow._update_light_marker(window_3d, False)
+
+        viewer_3d.set_light_type.assert_called_once_with("directional")
+        viewer_3d.set_light_intensity.assert_called_once_with(1.5)
+        viewer_3d.set_light_position.assert_called_once_with(0.5, -1.0, 1.5)
+        viewer_3d.set_material_properties.assert_called_once_with(
+            diffuse=0.8,
+            specular=0.6,
+            specular_power=40.0,
+        )
+        viewer_3d.set_show_light_marker.assert_called_once_with(False)
 
 
 if __name__ == "__main__":
