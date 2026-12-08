@@ -22,8 +22,10 @@ from PySide6.QtWidgets import (
     QSlider,
 )
 
+from interface.ray_tracing_dialog import RayTracingDialog
 from interface.theme import THEME_COLORS, system_uses_dark_theme
 from interface.visualization_surface import VisualizationSurface
+from visualization.scientific_analysis import compute_vascular_metrics
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -546,6 +548,86 @@ class MainWindow(QMainWindow):
         self.bilinear_checkbox.toggled.connect(self._update_bilinear_filtering)
         sidebar_content_layout.addWidget(self.bilinear_checkbox)
 
+        self.ray_casting_title = QLabel("Ray Casting (Seleção 3D)")
+        self.ray_casting_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(self.ray_casting_title)
+
+        self.ray_casting_checkbox = QCheckBox("Selecionar vaso por clique")
+        self.ray_casting_checkbox.setChecked(False)
+        self.ray_casting_checkbox.setToolTip(
+            "Constrói o raio P(t) = O + tD e testa interseção com os cilindros arteriais."
+        )
+        self.ray_casting_checkbox.toggled.connect(self._update_ray_casting)
+        sidebar_content_layout.addWidget(self.ray_casting_checkbox)
+
+        self.clear_ray_button = QPushButton("Limpar seleção de vaso")
+        self.clear_ray_button.clicked.connect(self._clear_ray_picking)
+        sidebar_content_layout.addWidget(self.clear_ray_button)
+
+        self.ray_casting_info_label = QLabel(
+            "Nenhum vaso selecionado."
+        )
+        self.ray_casting_info_label.setObjectName("statusLabel")
+        self.ray_casting_info_label.setWordWrap(True)
+        sidebar_content_layout.addWidget(self.ray_casting_info_label)
+
+        self.ray_tracing_title = QLabel("Ray Tracing (Demo)")
+        self.ray_tracing_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(self.ray_tracing_title)
+
+        self.ray_tracing_button = QPushButton("Abrir demo de Ray Tracing")
+        self.ray_tracing_button.setToolTip(
+            "Abre cena simples (esfera, plano, cilindros) comparando Ray Casting vs Ray Tracing."
+        )
+        self.ray_tracing_button.clicked.connect(self._open_ray_tracing_demo)
+        sidebar_content_layout.addWidget(self.ray_tracing_button)
+
+        self.extras_title = QLabel("Análise Científica (3D)")
+        self.extras_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(self.extras_title)
+
+        self._extras_widgets = [self.extras_title]
+        self.radius_min_slider = self._add_3d_slider(
+            sidebar_content_layout,
+            "Filtro raio mín.",
+            0,
+            100,
+            0,
+            lambda val: f"{val}%",
+            self._update_radius_filter,
+        )
+        self.radius_max_slider = self._add_3d_slider(
+            sidebar_content_layout,
+            "Filtro raio máx.",
+            0,
+            100,
+            100,
+            lambda val: f"{val}%",
+            self._update_radius_filter,
+        )
+
+        self.major_vessels_checkbox = QCheckBox("Destacar maiores vasos (Top 15%)")
+        self.major_vessels_checkbox.setChecked(False)
+        self.major_vessels_checkbox.toggled.connect(self._update_major_vessels)
+        sidebar_content_layout.addWidget(self.major_vessels_checkbox)
+
+        self.export_image_button = QPushButton("Exportar captura (PNG)")
+        self.export_image_button.clicked.connect(self._export_3d_screenshot)
+        sidebar_content_layout.addWidget(self.export_image_button)
+
+        self.metrics_label = QLabel("")
+        self.metrics_label.setObjectName("statusLabel")
+        self.metrics_label.setWordWrap(True)
+        sidebar_content_layout.addWidget(self.metrics_label)
+
+        self._extras_widgets.extend(
+            [
+                self.major_vessels_checkbox,
+                self.export_image_button,
+                self.metrics_label,
+            ]
+        )
+
         self._update_dimension_controls(None)
 
         sidebar_content_layout.addStretch()
@@ -650,6 +732,8 @@ class MainWindow(QMainWindow):
                 self.viewer_3d.visibility_stats_updated.connect(
                     self._on_visibility_stats_updated
                 )
+            if hasattr(self.viewer_3d, "vessel_picked"):
+                self.viewer_3d.vessel_picked.connect(self._on_vessel_picked)
             self.visualization_surface.set_viewers(
                 self.viewer_2d, self.viewer_3d
             )
@@ -846,6 +930,14 @@ class MainWindow(QMainWindow):
                     f"\nRaio máximo: {radius_range['max']:.4f}"
                 )
             self.info_label.setText(info)
+            if dimension == 3 and hasattr(self, "metrics_label"):
+                metrics = compute_vascular_metrics(model)
+                self.metrics_label.setText(
+                    f"Comprimento total: {metrics['total_length']:.4f}\n"
+                    f"Volume estimado: {metrics['estimated_volume']:.4f}\n"
+                    f"Bifurcações: {metrics['bifurcations']} | "
+                    f"Terminais: {metrics['terminals']}"
+                )
             self.status_label.setText("Modelo carregado com sucesso.")
         except Exception as error:
             self.status_label.setText(f"Erro ao exibir o modelo:\n{error}")
@@ -1016,6 +1108,60 @@ class MainWindow(QMainWindow):
             return
         self.viewer_3d.set_bilinear_filtering(enabled)
 
+    def _update_ray_casting(self, enabled):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_ray_casting_enabled(enabled)
+
+    def _clear_ray_picking(self):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.clear_ray_picking()
+
+    def _on_vessel_picked(self, hit):
+        if not hasattr(self, "ray_casting_info_label"):
+            return
+        if not hit:
+            self.ray_casting_info_label.setText("Nenhum vaso selecionado.")
+            return
+        self.ray_casting_info_label.setText(
+            f"Vaso #{hit['cell_id']} | Raio: {hit['radius']:.4f} | "
+            f"Compr.: {hit['length']:.4f} | t: {hit['t']:.4f}"
+        )
+
+    def _open_ray_tracing_demo(self):
+        dialog = RayTracingDialog(self)
+        dialog.exec()
+
+    def _update_radius_filter(self, *_):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_radius_filter(
+            self.radius_min_slider.value() / 100.0,
+            self.radius_max_slider.value() / 100.0,
+        )
+
+    def _update_major_vessels(self, enabled):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_highlight_major_vessels(enabled)
+
+    def _export_3d_screenshot(self):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        figures_dir = PROJECT_ROOT / "report" / "figures"
+        figures_dir.mkdir(parents=True, exist_ok=True)
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exportar captura 3D",
+            str(figures_dir / "captura_3d.png"),
+            "Imagens PNG (*.png)",
+        )
+        if not file_path:
+            return
+        self.viewer_3d.export_screenshot(file_path)
+        self.status_label.setText(f"Captura salva em: {Path(file_path).name}")
+
     def _on_visibility_stats_updated(self, stats):
         if not stats or not hasattr(self, "visibility_stats_label"):
             return
@@ -1036,6 +1182,9 @@ class MainWindow(QMainWindow):
         for widget in getattr(self, "_lighting_extra_widgets", ()):
             widget.setVisible(is_3d)
 
+        for widget in getattr(self, "_extras_widgets", ()):
+            widget.setVisible(is_3d)
+
         for widget_name in (
             "visibility_title",
             "backface_culling_checkbox",
@@ -1047,6 +1196,12 @@ class MainWindow(QMainWindow):
             "texture_title",
             "texture_selector",
             "bilinear_checkbox",
+            "ray_casting_title",
+            "ray_casting_checkbox",
+            "clear_ray_button",
+            "ray_casting_info_label",
+            "ray_tracing_title",
+            "ray_tracing_button",
         ):
             widget = getattr(self, widget_name, None)
             if widget is not None:
