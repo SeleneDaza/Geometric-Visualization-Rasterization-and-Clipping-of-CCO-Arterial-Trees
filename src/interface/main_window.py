@@ -380,6 +380,42 @@ class MainWindow(QMainWindow):
         )
         self.lighting_checkbox.toggled.connect(self._update_lighting)
         sidebar_content_layout.addWidget(self.lighting_checkbox)
+
+        self.visibility_title = QLabel("Remoção de superfícies (3D)")
+        self.visibility_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(self.visibility_title)
+
+        self.backface_culling_checkbox = QCheckBox("Back-Face Culling (N·V > 0)")
+        self.backface_culling_checkbox.setChecked(False)
+        self.backface_culling_checkbox.setToolTip(
+            "Descarta faces traseiras da malha fechada cujo produto N·V <= 0."
+        )
+        self.backface_culling_checkbox.toggled.connect(
+            self._update_backface_culling
+        )
+        sidebar_content_layout.addWidget(self.backface_culling_checkbox)
+
+        self.z_buffer_checkbox = QCheckBox("Z-Buffer (Depth Test)")
+        self.z_buffer_checkbox.setChecked(True)
+        self.z_buffer_checkbox.setToolTip(
+            "Ativa ou desativa o teste de profundidade para comparação visual."
+        )
+        self.z_buffer_checkbox.toggled.connect(self._update_z_buffer)
+        sidebar_content_layout.addWidget(self.z_buffer_checkbox)
+
+        self.painters_checkbox = QCheckBox("Painter's Algorithm (Back-to-Front)")
+        self.painters_checkbox.setChecked(False)
+        self.painters_checkbox.setToolTip(
+            "Ordena as faces por profundidade da mais distante para a mais próxima."
+        )
+        self.painters_checkbox.toggled.connect(self._update_painters)
+        sidebar_content_layout.addWidget(self.painters_checkbox)
+
+        self.visibility_stats_label = QLabel("")
+        self.visibility_stats_label.setObjectName("statusLabel")
+        self.visibility_stats_label.setWordWrap(True)
+        sidebar_content_layout.addWidget(self.visibility_stats_label)
+
         self._update_dimension_controls(None)
 
         sidebar_content_layout.addStretch()
@@ -480,6 +516,10 @@ class MainWindow(QMainWindow):
             self.add_files_to_selector(files)
             self.viewer_2d = viewer_2d_class(self)
             self.viewer_3d = viewer_3d_class(self)
+            if hasattr(self.viewer_3d, "visibility_stats_updated"):
+                self.viewer_3d.visibility_stats_updated.connect(
+                    self._on_visibility_stats_updated
+                )
             self.visualization_surface.set_viewers(
                 self.viewer_2d, self.viewer_3d
             )
@@ -750,6 +790,29 @@ class MainWindow(QMainWindow):
 
         self.viewer_3d.set_lighting_enabled(enabled)
 
+    def _update_backface_culling(self, enabled):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_backface_culling(enabled)
+
+    def _update_z_buffer(self, enabled):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_z_buffer_enabled(enabled)
+
+    def _update_painters(self, enabled):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_painters_enabled(enabled)
+
+    def _on_visibility_stats_updated(self, stats):
+        if not stats or not hasattr(self, "visibility_stats_label"):
+            return
+        self.visibility_stats_label.setText(
+            f"Faces N·V > 0 (frontais): {stats['front_count']} / "
+            f"{stats['total_faces']} (traseiras: {stats['back_count']})"
+        )
+
     def _update_dimension_controls(self, dimension):
         is_3d = dimension == 3
 
@@ -758,3 +821,14 @@ class MainWindow(QMainWindow):
 
         self.lighting_title.setVisible(is_3d)
         self.lighting_checkbox.setVisible(is_3d)
+
+        for widget_name in (
+            "visibility_title",
+            "backface_culling_checkbox",
+            "z_buffer_checkbox",
+            "painters_checkbox",
+            "visibility_stats_label",
+        ):
+            widget = getattr(self, widget_name, None)
+            if widget is not None:
+                widget.setVisible(is_3d)

@@ -22,6 +22,11 @@ class Controls3DTests(unittest.TestCase):
             shading_title=Mock(),
             lighting_title=Mock(),
             lighting_checkbox=Mock(),
+            visibility_title=Mock(),
+            backface_culling_checkbox=Mock(),
+            z_buffer_checkbox=Mock(),
+            painters_checkbox=Mock(),
+            visibility_stats_label=Mock(),
             viewer_3d=viewer_3d,
         )
         window.shading_selector.setVisible = Mock()
@@ -71,15 +76,37 @@ class Controls3DTests(unittest.TestCase):
         Viewer3D.set_shading(viewer, "flat")
         Viewer3D.set_thickness_scale(viewer, 0.5)
         Viewer3D.set_lighting_enabled(viewer, False)
+        Viewer3D.set_backface_culling(viewer, True)
+        Viewer3D.set_z_buffer_enabled(viewer, False)
+        Viewer3D.set_painters_enabled(viewer, True)
 
         viewer._render_model.assert_not_called()
         self.assertEqual(viewer._color_map, "hsv")
         self.assertEqual(viewer._shading, "flat")
         self.assertEqual(viewer._thickness_scale, 0.5)
         self.assertFalse(viewer._lighting_enabled)
+        self.assertTrue(viewer._backface_culling)
+        self.assertFalse(viewer._z_buffer_enabled)
+        self.assertTrue(viewer._painters_enabled)
 
         with self.assertRaises(ValueError):
             Viewer3D.set_shading(viewer, "invalid")
+
+    def test_visibility_controls_delegate_to_viewer_3d(self):
+        window_3d, viewer_3d = self._window(3, has_loader=True)
+        MainWindow._update_backface_culling(window_3d, True)
+        MainWindow._update_z_buffer(window_3d, False)
+        MainWindow._update_painters(window_3d, True)
+
+        viewer_3d.set_backface_culling.assert_called_once_with(True)
+        viewer_3d.set_z_buffer_enabled.assert_called_once_with(False)
+        viewer_3d.set_painters_enabled.assert_called_once_with(True)
+
+        MainWindow._on_visibility_stats_updated(
+            window_3d,
+            {"front_count": 120, "back_count": 80, "total_faces": 200},
+        )
+        window_3d.visibility_stats_label.setText.assert_called_once()
 
 
 if __name__ == "__main__":
