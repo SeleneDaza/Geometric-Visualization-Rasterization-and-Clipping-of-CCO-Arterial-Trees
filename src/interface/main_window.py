@@ -546,6 +546,29 @@ class MainWindow(QMainWindow):
         self.bilinear_checkbox.toggled.connect(self._update_bilinear_filtering)
         sidebar_content_layout.addWidget(self.bilinear_checkbox)
 
+        self.ray_casting_title = QLabel("Ray Casting (Seleção 3D)")
+        self.ray_casting_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(self.ray_casting_title)
+
+        self.ray_casting_checkbox = QCheckBox("Selecionar vaso por clique")
+        self.ray_casting_checkbox.setChecked(False)
+        self.ray_casting_checkbox.setToolTip(
+            "Constrói o raio P(t) = O + tD e testa interseção com os cilindros arteriais."
+        )
+        self.ray_casting_checkbox.toggled.connect(self._update_ray_casting)
+        sidebar_content_layout.addWidget(self.ray_casting_checkbox)
+
+        self.clear_ray_button = QPushButton("Limpar seleção de vaso")
+        self.clear_ray_button.clicked.connect(self._clear_ray_picking)
+        sidebar_content_layout.addWidget(self.clear_ray_button)
+
+        self.ray_casting_info_label = QLabel(
+            "Nenhum vaso selecionado."
+        )
+        self.ray_casting_info_label.setObjectName("statusLabel")
+        self.ray_casting_info_label.setWordWrap(True)
+        sidebar_content_layout.addWidget(self.ray_casting_info_label)
+
         self._update_dimension_controls(None)
 
         sidebar_content_layout.addStretch()
@@ -650,6 +673,8 @@ class MainWindow(QMainWindow):
                 self.viewer_3d.visibility_stats_updated.connect(
                     self._on_visibility_stats_updated
                 )
+            if hasattr(self.viewer_3d, "vessel_picked"):
+                self.viewer_3d.vessel_picked.connect(self._on_vessel_picked)
             self.visualization_surface.set_viewers(
                 self.viewer_2d, self.viewer_3d
             )
@@ -1016,6 +1041,27 @@ class MainWindow(QMainWindow):
             return
         self.viewer_3d.set_bilinear_filtering(enabled)
 
+    def _update_ray_casting(self, enabled):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_ray_casting_enabled(enabled)
+
+    def _clear_ray_picking(self):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.clear_ray_picking()
+
+    def _on_vessel_picked(self, hit):
+        if not hasattr(self, "ray_casting_info_label"):
+            return
+        if not hit:
+            self.ray_casting_info_label.setText("Nenhum vaso selecionado.")
+            return
+        self.ray_casting_info_label.setText(
+            f"Vaso #{hit['cell_id']} | Raio: {hit['radius']:.4f} | "
+            f"Compr.: {hit['length']:.4f} | t: {hit['t']:.4f}"
+        )
+
     def _on_visibility_stats_updated(self, stats):
         if not stats or not hasattr(self, "visibility_stats_label"):
             return
@@ -1047,6 +1093,10 @@ class MainWindow(QMainWindow):
             "texture_title",
             "texture_selector",
             "bilinear_checkbox",
+            "ray_casting_title",
+            "ray_casting_checkbox",
+            "clear_ray_button",
+            "ray_casting_info_label",
         ):
             widget = getattr(self, widget_name, None)
             if widget is not None:

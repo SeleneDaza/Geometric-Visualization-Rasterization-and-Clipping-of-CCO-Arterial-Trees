@@ -40,6 +40,10 @@ class Controls3DTests(unittest.TestCase):
             opacity_presets_row=Mock(),
             texture_title=Mock(),
             bilinear_checkbox=Mock(),
+            ray_casting_title=Mock(),
+            ray_casting_checkbox=Mock(),
+            clear_ray_button=Mock(),
+            ray_casting_info_label=Mock(),
             viewer_3d=viewer_3d,
         )
         window.shading_selector.setVisible = Mock()
@@ -147,6 +151,16 @@ class Controls3DTests(unittest.TestCase):
         MainWindow._update_bilinear_filtering(window_3d, False)
         viewer_3d.set_texture_target.assert_called_once_with("plane")
         viewer_3d.set_bilinear_filtering.assert_called_once_with(False)
+
+        MainWindow._update_ray_casting(window_3d, True)
+        MainWindow._clear_ray_picking(window_3d)
+        viewer_3d.set_ray_casting_enabled.assert_called_once_with(True)
+        viewer_3d.clear_ray_picking.assert_called_once()
+        MainWindow._on_vessel_picked(
+            window_3d,
+            {"cell_id": 4, "radius": 0.45, "length": 0.12, "t": 1.25},
+        )
+        window_3d.ray_casting_info_label.setText.assert_called_once()
 
 
 if __name__ == "__main__":
