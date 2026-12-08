@@ -49,7 +49,7 @@ class Viewer3D(QtInteractor):
         self._light = None
         self._light_marker_actor = None
         self._light_type = "positional"
-        self._light_offset = (1.0, 1.0, 1.0)
+        self._light_offset = (0.7, 1.0, 0.45)
         self._light_intensity = 1.0
         self._show_light_marker = True
         self._shading = "phong"
@@ -235,6 +235,7 @@ class Viewer3D(QtInteractor):
             self._render_model()
 
     def export_screenshot(self, file_path):
+        self.render()
         self.screenshot(str(file_path))
 
     def clear_ray_picking(self):
@@ -675,3 +676,7 @@ class Viewer3D(QtInteractor):
                 lighting=False,
                 reset_camera=False,
             )
+            if self._light_marker_actor is not None and hasattr(
+                self._light_marker_actor, "SetUseBounds"
+            ):
+                self._light_marker_actor.SetUseBounds(False)
