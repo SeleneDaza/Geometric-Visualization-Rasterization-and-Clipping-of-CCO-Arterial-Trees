@@ -66,18 +66,26 @@ def _add_tubular_arterial_mesh(
     specular_power=32.0,
     texture_on_vessels=False,
     bilinear_filtering=True,
+    prebuilt_mesh=None,
     mesh_sink=None,
 ):
-    mesh = build_tubular_mesh(
-        model,
-        radius_scale=radius_scale,
-        thickness_scale=thickness_scale,
-    )
+    if prebuilt_mesh is not None:
+        base_mesh = prebuilt_mesh
+    else:
+        base_mesh = build_tubular_mesh(
+            model,
+            radius_scale=radius_scale,
+            thickness_scale=thickness_scale,
+        )
+    if isinstance(mesh_sink, dict):
+        mesh_sink["base_mesh"] = base_mesh
+
+    mesh = base_mesh
     if camera_position is not None and (
         painters_enabled or not z_buffer_enabled or opacity < 1.0
     ):
         mesh = sort_polydata_by_depth(
-            mesh,
+            base_mesh,
             camera_position=camera_position,
             camera_direction=camera_direction,
             reverse=not painters_enabled,
@@ -216,6 +224,7 @@ def add_arterial_mesh(
     specular_power=32.0,
     texture_on_vessels=False,
     bilinear_filtering=True,
+    prebuilt_mesh=None,
     mesh_sink=None,
 ):
     if color_map not in COLOR_MAPS:
@@ -259,6 +268,7 @@ def add_arterial_mesh(
             specular_power=specular_power,
             texture_on_vessels=texture_on_vessels,
             bilinear_filtering=bilinear_filtering,
+            prebuilt_mesh=prebuilt_mesh,
             mesh_sink=mesh_sink,
         )
 

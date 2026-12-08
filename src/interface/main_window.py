@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal, Qt
+from PySide6.QtCore import QThread, QTimer, Signal, Qt
 from PySide6.QtGui import QAction, QGuiApplication
 from PySide6.QtWidgets import (
     QApplication,
@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QSlider,
 )
 
+from interface.didactic_panel import CollapsibleSection
 from interface.ray_tracing_dialog import RayTracingDialog
 from interface.theme import THEME_COLORS, system_uses_dark_theme
 from interface.visualization_surface import VisualizationSurface
@@ -239,6 +240,8 @@ class MainWindow(QMainWindow):
             self.visualization_surface.transform_panel.set_dark_theme(
                 self._dark_theme
             )
+        for section in getattr(self, "_sidebar_sections", ()):
+            section.set_dark_theme(self._dark_theme)
 
     def _create_interface(self):
         self._root_stack = QStackedWidget()
@@ -272,13 +275,31 @@ class MainWindow(QMainWindow):
         sidebar_scroll_area.setWidget(sidebar_content)
         sidebar_layout.addWidget(sidebar_scroll_area)
 
+        self._thickness_timer = QTimer(self)
+        self._thickness_timer.setSingleShot(True)
+        self._thickness_timer.setInterval(45)
+        self._thickness_timer.timeout.connect(
+            lambda: self._update_thickness_scale(self.thickness_slider.value())
+        )
+
+        self._radius_filter_timer = QTimer(self)
+        self._radius_filter_timer.setSingleShot(True)
+        self._radius_filter_timer.setInterval(45)
+        self._radius_filter_timer.timeout.connect(self._update_radius_filter)
+
+        self._opacity_timer = QTimer(self)
+        self._opacity_timer.setSingleShot(True)
+        self._opacity_timer.setInterval(45)
+        self._opacity_timer.timeout.connect(
+            lambda: self._update_opacity(self.opacity_slider.value())
+        )
+
         title = QLabel("Laboratório de Gráficos Arteriais")
         title.setObjectName("appTitle")
         sidebar_content_layout.addWidget(title)
         title.setWordWrap(True)
-        sidebar_content_layout.addSpacing(10)
 
-        model_title = QLabel("Selecionar modelo")
+        model_title = QLabel("Modelo CCO")
         model_title.setObjectName("sectionTitle")
         sidebar_content_layout.addWidget(model_title)
 
@@ -289,36 +310,53 @@ class MainWindow(QMainWindow):
         self.load_button.clicked.connect(self.load_selected_model)
         sidebar_content_layout.addWidget(self.load_button)
 
-        self.browse_button = QPushButton("Adicionar arquivos")
+        file_actions_row = QWidget()
+        file_actions_layout = QHBoxLayout(file_actions_row)
+        file_actions_layout.setContentsMargins(0, 0, 0, 0)
+        file_actions_layout.setSpacing(6)
+        self.browse_button = QPushButton("+ Arquivos")
         self.browse_button.clicked.connect(self.browse_file)
-        sidebar_content_layout.addWidget(self.browse_button)
-
-        self.directory_button = QPushButton("Adicionar pasta")
+        self.directory_button = QPushButton("+ Pasta")
         self.directory_button.clicked.connect(self.browse_directory)
-        sidebar_content_layout.addWidget(self.directory_button)
-
-        sidebar_content_layout.addSpacing(16)
-        status_title = QLabel("Status")
-        status_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(status_title)
+        file_actions_layout.addWidget(self.browse_button)
+        file_actions_layout.addWidget(self.directory_button)
+        sidebar_content_layout.addWidget(file_actions_row)
 
         self.status_label = QLabel("Preparando visualizadores...")
         self.status_label.setObjectName("statusLabel")
         self.status_label.setWordWrap(True)
         sidebar_content_layout.addWidget(self.status_label)
 
-        sidebar_content_layout.addSpacing(8)
-        info_title = QLabel("Informações do modelo")
-        info_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(info_title)
+        def _make_section(section_title, expanded=False):
+            body = QWidget()
+            body_layout = QVBoxLayout(body)
+            body_layout.setContentsMargins(4, 6, 4, 4)
+            body_layout.setSpacing(7)
+            section = CollapsibleSection(section_title, body)
+            section.set_expanded(expanded)
+            sidebar_content_layout.addWidget(section)
+            return section, body_layout
 
+        # 1. Informações e Métricas
+        info_section, info_layout = _make_section(
+            "Informações do modelo", expanded=True
+        )
         self.info_label = QLabel("Nenhum modelo carregado.")
         self.info_label.setWordWrap(True)
-        sidebar_content_layout.addWidget(self.info_label)
+        info_layout.addWidget(self.info_label)
 
+        self.metrics_label = QLabel("")
+        self.metrics_label.setObjectName("statusLabel")
+        self.metrics_label.setWordWrap(True)
+        info_layout.addWidget(self.metrics_label)
+
+        # 2. Aparência e Escala
+        appearance_section, appearance_layout = _make_section(
+            "Aparência e escala", expanded=True
+        )
         color_map_title = QLabel("Mapa de cores")
         color_map_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(color_map_title)
+        appearance_layout.addWidget(color_map_title)
 
         self.color_map_selector = QComboBox()
         self.color_map_selector.addItem("Viridis", "viridis")
@@ -327,11 +365,8 @@ class MainWindow(QMainWindow):
         self.color_map_selector.currentIndexChanged.connect(
             self._update_color_map
         )
-        sidebar_content_layout.addWidget(self.color_map_selector)
+        appearance_layout.addWidget(self.color_map_selector)
 
-        antialiasing_title = QLabel("Suavização de bordas")
-        antialiasing_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(antialiasing_title)
         self.antialiasing_checkbox = QCheckBox("Ativar antialiasing (FXAA)")
         self.antialiasing_checkbox.setChecked(True)
         self.antialiasing_checkbox.setToolTip(
@@ -339,24 +374,31 @@ class MainWindow(QMainWindow):
             "visualizadores 2D e 3D."
         )
         self.antialiasing_checkbox.toggled.connect(self._update_antialiasing)
-        sidebar_content_layout.addWidget(self.antialiasing_checkbox)
-        
+        appearance_layout.addWidget(self.antialiasing_checkbox)
+
         thickness_title = QLabel("Diferença de grossura")
         thickness_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(thickness_title)
+        appearance_layout.addWidget(thickness_title)
 
-        # Configurado de 0 a 200 (onde 100 = 1.0 e 200 = 2.0)
         self.thickness_slider = QSlider(Qt.Orientation.Horizontal)
         self.thickness_slider.setRange(0, 200)
-        self.thickness_slider.setValue(100)  # Inicia em 1.0 (padrão anterior)
-        self.thickness_slider.setToolTip("Ajusta a variação de espessura entre as artérias até 2.0x.")
-        self.thickness_slider.valueChanged.connect(self._update_thickness_scale)
-        sidebar_content_layout.addWidget(self.thickness_slider)
+        self.thickness_slider.setValue(100)
+        self.thickness_slider.setToolTip(
+            "Ajusta a variação de espessura entre as artérias até 2.0x."
+        )
+        self.thickness_slider.valueChanged.connect(
+            lambda _v: self._thickness_timer.start()
+        )
+        appearance_layout.addWidget(self.thickness_slider)
 
+        # 3. Iluminação e Sombreamento (3D)
+        lighting_section, lighting_layout = _make_section(
+            "Iluminação e sombreamento", expanded=False
+        )
         self.shading_title = QLabel("Modelo de sombreamento")
         self.shading_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(self.shading_title)
-        
+        lighting_layout.addWidget(self.shading_title)
+
         self.shading_selector = QComboBox()
         self.shading_selector.addItem("Flat", "flat")
         self.shading_selector.addItem("Gouraud", "gouraud")
@@ -365,23 +407,17 @@ class MainWindow(QMainWindow):
         self.shading_selector.setToolTip(
             "Seleciona o modelo de interpolação da iluminação."
         )
-        sidebar_content_layout.addWidget(self.shading_selector)
+        self.shading_selector.currentIndexChanged.connect(self._update_shading)
+        lighting_layout.addWidget(self.shading_selector)
 
-        self.shading_selector.currentIndexChanged.connect(
-            self._update_shading
-        )
-
-        self.lighting_title = QLabel("Iluminação")
+        self.lighting_title = QLabel("Fonte de luz")
         self.lighting_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(self.lighting_title)
+        lighting_layout.addWidget(self.lighting_title)
 
         self.lighting_checkbox = QCheckBox("Ativar iluminação")
         self.lighting_checkbox.setChecked(True)
-        self.lighting_checkbox.setToolTip(
-            "Ativa ou desativa a fonte de iluminação da visualização 3D."
-        )
         self.lighting_checkbox.toggled.connect(self._update_lighting)
-        sidebar_content_layout.addWidget(self.lighting_checkbox)
+        lighting_layout.addWidget(self.lighting_checkbox)
 
         self.light_type_selector = QComboBox()
         self.light_type_selector.addItem("Luz Pontual", "positional")
@@ -389,20 +425,20 @@ class MainWindow(QMainWindow):
         self.light_type_selector.currentIndexChanged.connect(
             self._update_light_type
         )
-        sidebar_content_layout.addWidget(self.light_type_selector)
+        lighting_layout.addWidget(self.light_type_selector)
 
         self.light_marker_checkbox = QCheckBox("Mostrar marcador da luz")
         self.light_marker_checkbox.setChecked(True)
         self.light_marker_checkbox.toggled.connect(self._update_light_marker)
-        sidebar_content_layout.addWidget(self.light_marker_checkbox)
+        lighting_layout.addWidget(self.light_marker_checkbox)
 
         self._lighting_extra_widgets = [
             self.light_type_selector,
             self.light_marker_checkbox,
         ]
         self.light_intensity_slider = self._add_3d_slider(
-            sidebar_content_layout,
-            "Intensidade da luz",
+            lighting_layout,
+            "Intensidade",
             0,
             200,
             100,
@@ -410,7 +446,7 @@ class MainWindow(QMainWindow):
             self._update_light_intensity,
         )
         self.light_x_slider = self._add_3d_slider(
-            sidebar_content_layout,
+            lighting_layout,
             "Luz X",
             -200,
             200,
@@ -419,7 +455,7 @@ class MainWindow(QMainWindow):
             self._update_light_position,
         )
         self.light_y_slider = self._add_3d_slider(
-            sidebar_content_layout,
+            lighting_layout,
             "Luz Y",
             -200,
             200,
@@ -428,7 +464,7 @@ class MainWindow(QMainWindow):
             self._update_light_position,
         )
         self.light_z_slider = self._add_3d_slider(
-            sidebar_content_layout,
+            lighting_layout,
             "Luz Z",
             -200,
             200,
@@ -437,8 +473,8 @@ class MainWindow(QMainWindow):
             self._update_light_position,
         )
         self.diffuse_slider = self._add_3d_slider(
-            sidebar_content_layout,
-            "Componente difusa (kd)",
+            lighting_layout,
+            "Difusa (kd)",
             0,
             100,
             75,
@@ -446,8 +482,8 @@ class MainWindow(QMainWindow):
             self._update_material_properties,
         )
         self.specular_slider = self._add_3d_slider(
-            sidebar_content_layout,
-            "Componente especular (ks)",
+            lighting_layout,
+            "Especular (ks)",
             0,
             100,
             55,
@@ -455,8 +491,8 @@ class MainWindow(QMainWindow):
             self._update_material_properties,
         )
         self.shininess_slider = self._add_3d_slider(
-            sidebar_content_layout,
-            "Brilho especular (n)",
+            lighting_layout,
+            "Brilho (n)",
             5,
             120,
             32,
@@ -464,53 +500,48 @@ class MainWindow(QMainWindow):
             self._update_material_properties,
         )
 
-        self.visibility_title = QLabel("Remoção de superfícies (3D)")
+        # 4. Visibilidade e Transparência (3D)
+        visibility_section, visibility_layout = _make_section(
+            "Visibilidade e transparência", expanded=False
+        )
+        self.visibility_title = QLabel("Remoção de superfícies")
         self.visibility_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(self.visibility_title)
+        visibility_layout.addWidget(self.visibility_title)
 
         self.backface_culling_checkbox = QCheckBox("Back-Face Culling (N·V > 0)")
         self.backface_culling_checkbox.setChecked(False)
-        self.backface_culling_checkbox.setToolTip(
-            "Descarta faces traseiras da malha fechada cujo produto N·V <= 0."
-        )
         self.backface_culling_checkbox.toggled.connect(
             self._update_backface_culling
         )
-        sidebar_content_layout.addWidget(self.backface_culling_checkbox)
+        visibility_layout.addWidget(self.backface_culling_checkbox)
 
         self.z_buffer_checkbox = QCheckBox("Z-Buffer (Depth Test)")
         self.z_buffer_checkbox.setChecked(True)
-        self.z_buffer_checkbox.setToolTip(
-            "Ativa ou desativa o teste de profundidade para comparação visual."
-        )
         self.z_buffer_checkbox.toggled.connect(self._update_z_buffer)
-        sidebar_content_layout.addWidget(self.z_buffer_checkbox)
+        visibility_layout.addWidget(self.z_buffer_checkbox)
 
         self.painters_checkbox = QCheckBox("Painter's Algorithm (Back-to-Front)")
         self.painters_checkbox.setChecked(False)
-        self.painters_checkbox.setToolTip(
-            "Ordena as faces por profundidade da mais distante para a mais próxima."
-        )
         self.painters_checkbox.toggled.connect(self._update_painters)
-        sidebar_content_layout.addWidget(self.painters_checkbox)
+        visibility_layout.addWidget(self.painters_checkbox)
 
         self.visibility_stats_label = QLabel("")
         self.visibility_stats_label.setObjectName("statusLabel")
         self.visibility_stats_label.setWordWrap(True)
-        sidebar_content_layout.addWidget(self.visibility_stats_label)
+        visibility_layout.addWidget(self.visibility_stats_label)
 
         self.transparency_title = QLabel("Transparência (Alpha Blending)")
         self.transparency_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(self.transparency_title)
+        visibility_layout.addWidget(self.transparency_title)
 
         self.opacity_slider = self._add_3d_slider(
-            sidebar_content_layout,
+            visibility_layout,
             "Opacidade (α)",
             10,
             100,
             100,
             lambda val: f"{val / 100:.2f}",
-            self._update_opacity,
+            lambda _v: self._opacity_timer.start(),
         )
 
         self.opacity_presets_row = QWidget()
@@ -524,11 +555,15 @@ class MainWindow(QMainWindow):
                 lambda _checked=False, v=preset_val: self.opacity_slider.setValue(v)
             )
             presets_layout.addWidget(btn)
-        sidebar_content_layout.addWidget(self.opacity_presets_row)
+        visibility_layout.addWidget(self.opacity_presets_row)
 
-        self.texture_title = QLabel("Mapeamento de Textura (3D)")
+        # 5. Texturas, Ray Casting e Ray Tracing (3D)
+        ray_texture_section, ray_texture_layout = _make_section(
+            "Texturas, Ray Casting e Tracing", expanded=False
+        )
+        self.texture_title = QLabel("Mapeamento de textura")
         self.texture_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(self.texture_title)
+        ray_texture_layout.addWidget(self.texture_title)
 
         self.texture_selector = QComboBox()
         self.texture_selector.addItem("Sem textura", "none")
@@ -538,87 +573,77 @@ class MainWindow(QMainWindow):
         self.texture_selector.currentIndexChanged.connect(
             self._update_texture_target
         )
-        sidebar_content_layout.addWidget(self.texture_selector)
+        ray_texture_layout.addWidget(self.texture_selector)
 
         self.bilinear_checkbox = QCheckBox("Bilinear Filtering")
         self.bilinear_checkbox.setChecked(True)
-        self.bilinear_checkbox.setToolTip(
-            "Alterna entre interpolação bilinear e vizinho mais próximo (nearest)."
-        )
         self.bilinear_checkbox.toggled.connect(self._update_bilinear_filtering)
-        sidebar_content_layout.addWidget(self.bilinear_checkbox)
+        ray_texture_layout.addWidget(self.bilinear_checkbox)
 
-        self.ray_casting_title = QLabel("Ray Casting (Seleção 3D)")
+        self.ray_casting_title = QLabel("Ray Casting (Seleção por clique)")
         self.ray_casting_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(self.ray_casting_title)
+        ray_texture_layout.addWidget(self.ray_casting_title)
 
         self.ray_casting_checkbox = QCheckBox("Selecionar vaso por clique")
         self.ray_casting_checkbox.setChecked(False)
-        self.ray_casting_checkbox.setToolTip(
-            "Constrói o raio P(t) = O + tD e testa interseção com os cilindros arteriais."
-        )
         self.ray_casting_checkbox.toggled.connect(self._update_ray_casting)
-        sidebar_content_layout.addWidget(self.ray_casting_checkbox)
+        ray_texture_layout.addWidget(self.ray_casting_checkbox)
 
         self.clear_ray_button = QPushButton("Limpar seleção de vaso")
         self.clear_ray_button.clicked.connect(self._clear_ray_picking)
-        sidebar_content_layout.addWidget(self.clear_ray_button)
+        ray_texture_layout.addWidget(self.clear_ray_button)
 
-        self.ray_casting_info_label = QLabel(
-            "Nenhum vaso selecionado."
-        )
+        self.ray_casting_info_label = QLabel("Nenhum vaso selecionado.")
         self.ray_casting_info_label.setObjectName("statusLabel")
         self.ray_casting_info_label.setWordWrap(True)
-        sidebar_content_layout.addWidget(self.ray_casting_info_label)
+        ray_texture_layout.addWidget(self.ray_casting_info_label)
 
         self.ray_tracing_title = QLabel("Ray Tracing (Demo)")
         self.ray_tracing_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(self.ray_tracing_title)
+        ray_texture_layout.addWidget(self.ray_tracing_title)
 
         self.ray_tracing_button = QPushButton("Abrir demo de Ray Tracing")
-        self.ray_tracing_button.setToolTip(
-            "Abre cena simples (esfera, plano, cilindros) comparando Ray Casting vs Ray Tracing."
-        )
         self.ray_tracing_button.clicked.connect(self._open_ray_tracing_demo)
-        sidebar_content_layout.addWidget(self.ray_tracing_button)
+        ray_texture_layout.addWidget(self.ray_tracing_button)
 
-        self.extras_title = QLabel("Análise Científica (3D)")
+        # 6. Análise Científica e Exportação (3D)
+        extras_section, extras_layout = _make_section(
+            "Análise científica e captura", expanded=False
+        )
+        self.extras_title = QLabel("Filtro e destaque")
         self.extras_title.setObjectName("sectionTitle")
-        sidebar_content_layout.addWidget(self.extras_title)
+        extras_layout.addWidget(self.extras_title)
 
         self._extras_widgets = [self.extras_title]
         self.radius_min_slider = self._add_3d_slider(
-            sidebar_content_layout,
-            "Filtro raio mín.",
+            extras_layout,
+            "Raio mín.",
             0,
             100,
             0,
             lambda val: f"{val}%",
-            self._update_radius_filter,
+            lambda _v: self._radius_filter_timer.start(),
         )
         self.radius_max_slider = self._add_3d_slider(
-            sidebar_content_layout,
-            "Filtro raio máx.",
+            extras_layout,
+            "Raio máx.",
             0,
             100,
             100,
             lambda val: f"{val}%",
-            self._update_radius_filter,
+            lambda _v: self._radius_filter_timer.start(),
         )
 
-        self.major_vessels_checkbox = QCheckBox("Destacar maiores vasos (Top 15%)")
+        self.major_vessels_checkbox = QCheckBox(
+            "Destacar maiores vasos (Top 15%)"
+        )
         self.major_vessels_checkbox.setChecked(False)
         self.major_vessels_checkbox.toggled.connect(self._update_major_vessels)
-        sidebar_content_layout.addWidget(self.major_vessels_checkbox)
+        extras_layout.addWidget(self.major_vessels_checkbox)
 
         self.export_image_button = QPushButton("Exportar captura (PNG)")
         self.export_image_button.clicked.connect(self._export_3d_screenshot)
-        sidebar_content_layout.addWidget(self.export_image_button)
-
-        self.metrics_label = QLabel("")
-        self.metrics_label.setObjectName("statusLabel")
-        self.metrics_label.setWordWrap(True)
-        sidebar_content_layout.addWidget(self.metrics_label)
+        extras_layout.addWidget(self.export_image_button)
 
         self._extras_widgets.extend(
             [
@@ -627,6 +652,23 @@ class MainWindow(QMainWindow):
                 self.metrics_label,
             ]
         )
+
+        self._sidebar_sections = [
+            info_section,
+            appearance_section,
+            lighting_section,
+            visibility_section,
+            ray_texture_section,
+            extras_section,
+        ]
+        self._3d_sections = [
+            lighting_section,
+            visibility_section,
+            ray_texture_section,
+            extras_section,
+        ]
+        for section in self._sidebar_sections:
+            section.set_dark_theme(self._dark_theme)
 
         self._update_dimension_controls(None)
 
@@ -1172,6 +1214,9 @@ class MainWindow(QMainWindow):
 
     def _update_dimension_controls(self, dimension):
         is_3d = dimension == 3
+
+        for section in getattr(self, "_3d_sections", ()):
+            section.setVisible(is_3d)
 
         self.shading_title.setVisible(is_3d)
         self.shading_selector.setVisible(is_3d)

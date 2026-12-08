@@ -32,6 +32,10 @@ class CollapsibleSection(QFrame):
         self.setObjectName("moduleSection")
         self.toggle_button = QToolButton()
         self.toggle_button.setText(title)
+        self.toggle_button.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Fixed,
+        )
         self.toggle_button.setToolButtonStyle(
             Qt.ToolButtonStyle.ToolButtonTextBesideIcon
         )

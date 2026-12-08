@@ -5,7 +5,10 @@ from pyvistaqt import QtInteractor
 
 from lighting.lights import LIGHT_TYPES, configure_light
 from lighting.shading import configure_shading
-from visibility.backface_culling import compute_backface_visibility
+from visibility.backface_culling import (
+    compute_backface_visibility,
+    configure_backface_culling,
+)
 from visualization.affine_transform import (
     rotation_matrix,
     scale_matrix,
@@ -71,6 +74,8 @@ class Viewer3D(QtInteractor):
         self._radius_filter = (0.0, 1.0)
         self._highlight_major_vessels = False
         self._rendered_mesh = None
+        self._cached_base_mesh = None
+        self._cached_base_key = None
         self._transformed_model = None
         self._arterial_actors = []
         self._visibility_stats = None
@@ -96,6 +101,8 @@ class Viewer3D(QtInteractor):
         self._rotation = (0.0, 0.0, 0.0)
         self._scale = 1.0
         self._picked_vessel = None
+        self._cached_base_mesh = None
+        self._cached_base_key = None
         self._clear_highlight_actors()
         if hasattr(self, "vessel_picked"):
             self.vessel_picked.emit(None)
@@ -192,7 +199,13 @@ class Viewer3D(QtInteractor):
     def set_backface_culling(self, enabled):
         self._backface_culling = bool(enabled)
         if self._model is not None:
-            self._render_model()
+            actors = getattr(self, "_arterial_actors", None)
+            if actors:
+                configure_backface_culling(actors[0], enabled=self._backface_culling)
+                self._update_visibility_stats()
+                self.render()
+            else:
+                self._render_model()
 
     def set_z_buffer_enabled(self, enabled):
         self._z_buffer_enabled = bool(enabled)
@@ -244,6 +257,8 @@ class Viewer3D(QtInteractor):
 
     def clear_ray_picking(self):
         self._picked_vessel = None
+        self._cached_base_mesh = None
+        self._cached_base_key = None
         self._clear_highlight_actors()
         if hasattr(self, "vessel_picked"):
             self.vessel_picked.emit(None)
@@ -554,12 +569,23 @@ class Viewer3D(QtInteractor):
             self._transform_matrix,
             inplace=False,
         )
-        display_model = filter_by_radius_fraction(
-            transformed_model,
-            self._radius_filter[0],
-            self._radius_filter[1],
+        base_key = (
+            id(self._model),
+            self._transform_matrix.tobytes(),
+            float(self._thickness_scale),
+            tuple(self._radius_filter),
         )
-        self._transformed_model = display_model
+        if self._cached_base_key == base_key and self._transformed_model is not None:
+            display_model = self._transformed_model
+            prebuilt_mesh = self._cached_base_mesh
+        else:
+            display_model = filter_by_radius_fraction(
+                transformed_model,
+                self._radius_filter[0],
+                self._radius_filter[1],
+            )
+            self._transformed_model = display_model
+            prebuilt_mesh = None
         self._apply_lighting(transformed_model)
 
         cam_pos, cam_dir = self._camera_pose()
@@ -585,9 +611,12 @@ class Viewer3D(QtInteractor):
                 specular_power=self._specular_power,
                 texture_on_vessels=(self._texture_target == "vessels"),
                 bilinear_filtering=self._bilinear_filtering,
+                prebuilt_mesh=prebuilt_mesh,
                 mesh_sink=mesh_sink,
             )
             self._rendered_mesh = mesh_sink.get("mesh")
+            self._cached_base_mesh = mesh_sink.get("base_mesh")
+            self._cached_base_key = base_key
             if self._highlight_major_vessels:
                 major = extract_major_vessels(display_model, top_fraction=0.15)
                 if major.n_lines > 0:
@@ -605,6 +634,8 @@ class Viewer3D(QtInteractor):
         else:
             self._arterial_actors = []
             self._rendered_mesh = None
+            self._cached_base_mesh = None
+            self._cached_base_key = None
 
         self._apply_aux_texture_mesh(transformed_model)
         self._draw_picked_vessel()

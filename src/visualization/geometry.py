@@ -42,24 +42,47 @@ def _effective_tube_radii(radii, radius_scale, thickness_scale):
     )
 
 
-def _build_segment_tube(model, cell_index, tube_radius, original_radius, sides):
-    """Build a capped tubular PolyData for a single line segment."""
-    point_ids = model.get_cell(cell_index).point_ids
-    if len(point_ids) != 2:
-        raise ValueError(f"O segmento {cell_index} não possui exatamente dois pontos.")
+def _extract_segment_endpoints(model, effective_radii, original_radii):
+    """Extract (p0, p1, eff_r, orig_r) arrays for all line segments."""
+    connectivity = np.asarray(model.lines, dtype=np.int64)
+    points = np.asarray(model.points, dtype=float)
 
-    start = model.points[point_ids[0]]
-    end = model.points[point_ids[1]]
-    if np.linalg.norm(end - start) == 0:
-        return None
+    if connectivity.size == model.n_lines * 3 and np.all(connectivity[::3] == 2):
+        pairs = connectivity.reshape(-1, 3)[:, 1:]
+        return (
+            points[pairs[:, 0]],
+            points[pairs[:, 1]],
+            effective_radii,
+            original_radii,
+        )
 
-    tube = pv.Line(start, end).tube(
-        radius=float(tube_radius),
-        n_sides=sides,
-        capping=True,
+    starts = []
+    ends = []
+    eff_list = []
+    orig_list = []
+    offset = 0
+    cell_index = 0
+    while offset < connectivity.size:
+        count = int(connectivity[offset])
+        if count < 2:
+            raise ValueError(
+                f"O segmento {cell_index} não possui ao menos dois pontos."
+            )
+        ids = connectivity[offset + 1 : offset + 1 + count]
+        for a, b in zip(ids[:-1], ids[1:]):
+            starts.append(points[a])
+            ends.append(points[b])
+            eff_list.append(effective_radii[cell_index])
+            orig_list.append(original_radii[cell_index])
+        offset += count + 1
+        cell_index += 1
+
+    return (
+        np.asarray(starts, dtype=float),
+        np.asarray(ends, dtype=float),
+        np.asarray(eff_list, dtype=float),
+        np.asarray(orig_list, dtype=float),
     )
-    tube.cell_data["raio"] = np.full(tube.n_cells, original_radius)
-    return tube
 
 
 def build_tubular_mesh(
@@ -68,7 +91,7 @@ def build_tubular_mesh(
     radius_scale=0.0025,
     thickness_scale=1.0,
 ):
-    """Generate a triangulated tubular surface mesh with consistent normals."""
+    """Generate a vectorized triangulated tubular surface mesh with consistent normals."""
     radii = _validate_tubular_inputs(
         model,
         sides,
@@ -76,31 +99,71 @@ def build_tubular_mesh(
         thickness_scale,
     )
     effective_radii = _effective_tube_radii(radii, radius_scale, thickness_scale)
+    p0, p1, eff_r, orig_r = _extract_segment_endpoints(
+        model, effective_radii, radii
+    )
 
-    tubes = [
-        tube
-        for i in range(model.n_lines)
-        if (
-            tube := _build_segment_tube(
-                model,
-                i,
-                effective_radii[i],
-                radii[i],
-                sides,
-            )
-        )
-        is not None
-    ]
-
-    if not tubes:
+    axis = p1 - p0
+    lengths = np.linalg.norm(axis, axis=1)
+    valid = lengths > 0.0
+    if not np.any(valid):
         raise ValueError("Não foi possível gerar nenhum tubo.")
 
-    mesh = pv.MultiBlock(tubes).combine(merge_points=False).triangulate()
-    surface = mesh.extract_surface(algorithm="geometry")
+    p0 = p0[valid]
+    p1 = p1[valid]
+    axis = axis[valid]
+    lengths = lengths[valid]
+    eff_r = eff_r[valid]
+    orig_r = orig_r[valid]
 
-    if "TubeNormals" in surface.point_data:
-        surface.point_data.remove("TubeNormals")
+    u = axis / lengths[:, None]
+    ref = np.where(
+        (np.abs(u[:, 0]) < 0.9)[:, None],
+        np.array([1.0, 0.0, 0.0]),
+        np.array([0.0, 1.0, 0.0]),
+    )
+    b1 = np.cross(u, ref)
+    b1 /= np.linalg.norm(b1, axis=1, keepdims=True)
+    b2 = np.cross(u, b1)
 
+    angles = np.linspace(0.0, 2.0 * np.pi, sides, endpoint=False)
+    cos_a = np.cos(angles)[None, :, None]
+    sin_a = np.sin(angles)[None, :, None]
+
+    offsets = eff_r[:, None, None] * (
+        cos_a * b1[:, None, :] + sin_a * b2[:, None, :]
+    )
+    ring0 = p0[:, None, :] + offsets
+    ring1 = p1[:, None, :] + offsets
+    verts = np.concatenate(
+        [ring0, ring1, p0[:, None, :], p1[:, None, :]],
+        axis=1,
+    ).reshape(-1, 3)
+
+    seg_count = len(p0)
+    stride = 2 * sides + 2
+    base = (np.arange(seg_count, dtype=np.int64) * stride)[:, None]
+    j = np.arange(sides, dtype=np.int64)[None, :]
+    jn = (j + 1) % sides
+    c0 = np.broadcast_to(base + 2 * sides, (seg_count, sides))
+    c1 = np.broadcast_to(base + 2 * sides + 1, (seg_count, sides))
+
+    t_side1 = np.stack([base + j, base + jn, base + sides + j], axis=-1)
+    t_side2 = np.stack(
+        [base + jn, base + sides + jn, base + sides + j], axis=-1
+    )
+    t_cap0 = np.stack([c0, base + jn, base + j], axis=-1)
+    t_cap1 = np.stack([c1, base + sides + j, base + sides + jn], axis=-1)
+
+    tris = np.concatenate(
+        [t_side1, t_side2, t_cap0, t_cap1], axis=1
+    ).reshape(-1, 3)
+    faces = np.column_stack(
+        [np.full(len(tris), 3, dtype=np.int64), tris]
+    ).ravel()
+
+    surface = pv.PolyData(verts, faces)
+    surface.cell_data["raio"] = np.repeat(orig_r, 4 * sides)
     return surface.compute_normals(
         cell_normals=True,
         point_normals=True,
