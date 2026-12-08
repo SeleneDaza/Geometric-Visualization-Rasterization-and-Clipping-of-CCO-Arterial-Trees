@@ -3,10 +3,12 @@ import numpy as np
 from .geometry import build_tubular_mesh
 
 try:
+    from lighting.shading import configure_shading
     from visibility.backface_culling import configure_backface_culling
     from visibility.painter import sort_polydata_by_depth
     from visibility.z_buffer import configure_z_buffer
 except ImportError:
+    from ..lighting.shading import configure_shading
     from ..visibility.backface_culling import configure_backface_culling
     from ..visibility.painter import sort_polydata_by_depth
     from ..visibility.z_buffer import configure_z_buffer
@@ -53,6 +55,10 @@ def _add_tubular_arterial_mesh(
     camera_position=None,
     camera_direction=None,
     opacity=1.0,
+    ambient=0.15,
+    diffuse=0.75,
+    specular=0.55,
+    specular_power=32.0,
     mesh_sink=None,
 ):
     mesh = build_tubular_mesh(
@@ -60,7 +66,9 @@ def _add_tubular_arterial_mesh(
         radius_scale=radius_scale,
         thickness_scale=thickness_scale,
     )
-    if camera_position is not None and (painters_enabled or not z_buffer_enabled):
+    if camera_position is not None and (
+        painters_enabled or not z_buffer_enabled or opacity < 1.0
+    ):
         mesh = sort_polydata_by_depth(
             mesh,
             camera_position=camera_position,
@@ -79,8 +87,14 @@ def _add_tubular_arterial_mesh(
         show_scalar_bar=show_scalar_bar,
         lighting=bool(lighting),
     )
-    if actor is not None and hasattr(actor, "prop"):
-        actor.prop.interpolation = shading
+    configure_shading(
+        actor,
+        model=shading,
+        ambient=ambient,
+        diffuse=diffuse,
+        specular=specular,
+        specular_power=specular_power,
+    )
     configure_backface_culling(actor, enabled=backface_culling)
     configure_z_buffer(
         plotter,
@@ -176,6 +190,10 @@ def add_arterial_mesh(
     camera_position=None,
     camera_direction=None,
     opacity=1.0,
+    ambient=0.15,
+    diffuse=0.75,
+    specular=0.55,
+    specular_power=32.0,
     mesh_sink=None,
 ):
     if color_map not in COLOR_MAPS:
@@ -213,6 +231,10 @@ def add_arterial_mesh(
             camera_position=camera_position,
             camera_direction=camera_direction,
             opacity=opacity,
+            ambient=ambient,
+            diffuse=diffuse,
+            specular=specular,
+            specular_power=specular_power,
             mesh_sink=mesh_sink,
         )
 

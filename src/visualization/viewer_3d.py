@@ -3,6 +3,8 @@ import pyvista as pv
 from PySide6.QtCore import Signal
 from pyvistaqt import QtInteractor
 
+from lighting.lights import LIGHT_TYPES, configure_light
+from lighting.shading import configure_shading
 from visibility.backface_culling import compute_backface_visibility
 from visualization.affine_transform import (
     rotation_matrix,
@@ -13,6 +15,7 @@ from visualization.arterial_renderer import (
     add_arterial_mesh,
     set_anti_aliasing,
 )
+from visualization.transparency import validate_opacity
 
 
 class Viewer3D(QtInteractor):
@@ -29,12 +32,24 @@ class Viewer3D(QtInteractor):
         self._rotation = (0.0, 0.0, 0.0)
         self._scale = 1.0
         self._light = None
+        self._light_marker_actor = None
+        self._light_type = "positional"
+        self._light_offset = (1.0, 1.0, 1.0)
+        self._light_intensity = 1.0
+        self._show_light_marker = True
         self._shading = "phong"
         self._lighting_enabled = True
+        self._ambient = 0.15
+        self._diffuse = 0.75
+        self._specular = 0.55
+        self._specular_power = 32.0
         self._backface_culling = False
         self._z_buffer_enabled = True
         self._painters_enabled = False
+        self._opacity = 1.0
         self._rendered_mesh = None
+        self._transformed_model = None
+        self._arterial_actors = []
         self._visibility_stats = None
         iren = getattr(self, "iren", None)
         if iren is not None:
@@ -70,7 +85,11 @@ class Viewer3D(QtInteractor):
 
         self._shading = shading
         if self._model is not None:
-            self._render_model()
+            if getattr(self, "_arterial_actors", None):
+                self._apply_material_to_actors()
+                self.render()
+            else:
+                self._render_model()
 
     def set_thickness_scale(self, thickness_scale):
         self._thickness_scale = thickness_scale
@@ -81,6 +100,67 @@ class Viewer3D(QtInteractor):
         self._lighting_enabled = bool(enabled)
         if self._model is not None:
             self._render_model()
+
+    def set_light_type(self, light_type):
+        if light_type not in LIGHT_TYPES:
+            raise ValueError(f"Tipo de luz não suportado: {light_type}")
+        self._light_type = light_type
+        if self._model is not None:
+            self._apply_lighting(getattr(self, "_transformed_model", None))
+            self.render()
+
+    def set_light_position(self, x, y, z):
+        offset = tuple(float(v) for v in (x, y, z))
+        if not all(np.isfinite(offset)):
+            raise ValueError("A posição da luz deve conter valores finitos.")
+        self._light_offset = offset
+        if self._model is not None:
+            self._apply_lighting(getattr(self, "_transformed_model", None))
+            self.render()
+
+    def set_light_intensity(self, intensity):
+        if not np.isfinite(intensity) or intensity < 0:
+            raise ValueError("A intensidade da luz deve ser não negativa.")
+        self._light_intensity = float(intensity)
+        if self._model is not None:
+            self._apply_lighting(getattr(self, "_transformed_model", None))
+            self.render()
+
+    def set_material_properties(
+        self,
+        ambient=None,
+        diffuse=None,
+        specular=None,
+        specular_power=None,
+    ):
+        if ambient is not None:
+            self._ambient = float(np.clip(ambient, 0.0, 1.0))
+        if diffuse is not None:
+            self._diffuse = float(np.clip(diffuse, 0.0, 1.0))
+        if specular is not None:
+            self._specular = float(np.clip(specular, 0.0, 1.0))
+        if specular_power is not None:
+            self._specular_power = float(max(1.0, specular_power))
+        if self._model is not None:
+            self._apply_material_to_actors()
+            self.render()
+
+    def set_show_light_marker(self, enabled):
+        self._show_light_marker = bool(enabled)
+        if self._model is not None:
+            self._apply_lighting(getattr(self, "_transformed_model", None))
+            self.render()
+
+    def _apply_material_to_actors(self):
+        for actor in getattr(self, "_arterial_actors", []):
+            configure_shading(
+                actor,
+                model=self._shading,
+                ambient=self._ambient,
+                diffuse=self._diffuse,
+                specular=self._specular,
+                specular_power=self._specular_power,
+            )
 
     def set_backface_culling(self, enabled):
         self._backface_culling = bool(enabled)
@@ -94,6 +174,11 @@ class Viewer3D(QtInteractor):
 
     def set_painters_enabled(self, enabled):
         self._painters_enabled = bool(enabled)
+        if self._model is not None:
+            self._render_model()
+
+    def set_opacity(self, opacity):
+        self._opacity = validate_opacity(opacity)
         if self._model is not None:
             self._render_model()
 
@@ -200,7 +285,9 @@ class Viewer3D(QtInteractor):
         views[view]()
         self.reset_camera()
         if self._model is not None and (
-            self._painters_enabled or not self._z_buffer_enabled
+            self._painters_enabled
+            or not self._z_buffer_enabled
+            or self._opacity < 1.0
         ):
             self._render_model()
         else:
@@ -278,7 +365,11 @@ class Viewer3D(QtInteractor):
     def _on_camera_interaction_end(self, *_):
         if self._model is None:
             return
-        if self._painters_enabled or not self._z_buffer_enabled:
+        if (
+            self._painters_enabled
+            or not self._z_buffer_enabled
+            or self._opacity < 1.0
+        ):
             self._render_model()
         else:
             self._update_visibility_stats()
@@ -311,11 +402,12 @@ class Viewer3D(QtInteractor):
             self._transform_matrix,
             inplace=False,
         )
+        self._transformed_model = transformed_model
         self._apply_lighting(transformed_model)
 
         cam_pos, cam_dir = self._camera_pose()
         mesh_sink = {}
-        add_arterial_mesh(
+        self._arterial_actors = add_arterial_mesh(
             self,
             transformed_model,
             self._color_map,
@@ -328,6 +420,11 @@ class Viewer3D(QtInteractor):
             painters_enabled=self._painters_enabled,
             camera_position=cam_pos,
             camera_direction=cam_dir,
+            opacity=self._opacity,
+            ambient=self._ambient,
+            diffuse=self._diffuse,
+            specular=self._specular,
+            specular_power=self._specular_power,
             mesh_sink=mesh_sink,
         )
         self._rendered_mesh = mesh_sink.get("mesh")
@@ -342,20 +439,39 @@ class Viewer3D(QtInteractor):
         if self._light is not None and hasattr(self, "renderer"):
             self.renderer.RemoveLight(self._light)
             self._light = None
+        if self._light_marker_actor is not None and hasattr(self, "remove_actor"):
+            self.remove_actor(self._light_marker_actor, render=False)
+            self._light_marker_actor = None
 
         target = model if model is not None else self._model
         if target is None or not self._lighting_enabled:
             return
 
         center = np.asarray(target.center, dtype=float)
-        distance = max(target.length, 1.0)
+        distance = max(float(target.length), 1e-3)
+        offset = np.asarray(self._light_offset, dtype=float)
+        if float(np.linalg.norm(offset)) <= 1e-9:
+            offset = np.array([0.0, 0.0, 1.0])
+        light_position = center + distance * offset
 
-        self._light = pv.Light(
-            light_type="scene light",
-            position=center + distance * np.array([1.0, 1.0, 1.0]),
+        self._light = configure_light(
+            self,
+            position=light_position,
+            intensity=self._light_intensity,
+            light_type=self._light_type,
             focal_point=center,
             color="white",
-            intensity=1.0,
         )
-
-        self.add_light(self._light)
+        if self._show_light_marker:
+            marker_mesh = pv.Sphere(
+                radius=max(distance * 0.03, 1e-4),
+                center=tuple(light_position),
+                theta_resolution=12,
+                phi_resolution=12,
+            )
+            self._light_marker_actor = self.add_mesh(
+                marker_mesh,
+                color="#ffd54f",
+                lighting=False,
+                reset_camera=False,
+            )
