@@ -497,6 +497,33 @@ class MainWindow(QMainWindow):
         self.visibility_stats_label.setWordWrap(True)
         sidebar_content_layout.addWidget(self.visibility_stats_label)
 
+        self.transparency_title = QLabel("Transparência (Alpha Blending)")
+        self.transparency_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(self.transparency_title)
+
+        self.opacity_slider = self._add_3d_slider(
+            sidebar_content_layout,
+            "Opacidade (α)",
+            10,
+            100,
+            100,
+            lambda val: f"{val / 100:.2f}",
+            self._update_opacity,
+        )
+
+        self.opacity_presets_row = QWidget()
+        presets_layout = QHBoxLayout(self.opacity_presets_row)
+        presets_layout.setContentsMargins(0, 0, 0, 0)
+        presets_layout.setSpacing(6)
+        for label_text, preset_val in (("1.00", 100), ("0.60", 60), ("0.25", 25)):
+            btn = QPushButton(label_text)
+            btn.setToolTip(f"Definir opacidade α = {label_text}")
+            btn.clicked.connect(
+                lambda _checked=False, v=preset_val: self.opacity_slider.setValue(v)
+            )
+            presets_layout.addWidget(btn)
+        sidebar_content_layout.addWidget(self.opacity_presets_row)
+
         self._update_dimension_controls(None)
 
         sidebar_content_layout.addStretch()
@@ -952,6 +979,11 @@ class MainWindow(QMainWindow):
             return
         self.viewer_3d.set_painters_enabled(enabled)
 
+    def _update_opacity(self, value):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_opacity(value / 100.0)
+
     def _on_visibility_stats_updated(self, stats):
         if not stats or not hasattr(self, "visibility_stats_label"):
             return
@@ -978,6 +1010,8 @@ class MainWindow(QMainWindow):
             "z_buffer_checkbox",
             "painters_checkbox",
             "visibility_stats_label",
+            "transparency_title",
+            "opacity_presets_row",
         ):
             widget = getattr(self, widget_name, None)
             if widget is not None:

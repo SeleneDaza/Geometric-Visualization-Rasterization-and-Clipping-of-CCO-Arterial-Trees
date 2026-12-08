@@ -15,6 +15,7 @@ from visualization.arterial_renderer import (
     add_arterial_mesh,
     set_anti_aliasing,
 )
+from visualization.transparency import validate_opacity
 
 
 class Viewer3D(QtInteractor):
@@ -45,6 +46,7 @@ class Viewer3D(QtInteractor):
         self._backface_culling = False
         self._z_buffer_enabled = True
         self._painters_enabled = False
+        self._opacity = 1.0
         self._rendered_mesh = None
         self._transformed_model = None
         self._arterial_actors = []
@@ -175,6 +177,11 @@ class Viewer3D(QtInteractor):
         if self._model is not None:
             self._render_model()
 
+    def set_opacity(self, opacity):
+        self._opacity = validate_opacity(opacity)
+        if self._model is not None:
+            self._render_model()
+
     def get_visibility_stats(self):
         return self._visibility_stats
 
@@ -278,7 +285,9 @@ class Viewer3D(QtInteractor):
         views[view]()
         self.reset_camera()
         if self._model is not None and (
-            self._painters_enabled or not self._z_buffer_enabled
+            self._painters_enabled
+            or not self._z_buffer_enabled
+            or self._opacity < 1.0
         ):
             self._render_model()
         else:
@@ -356,7 +365,11 @@ class Viewer3D(QtInteractor):
     def _on_camera_interaction_end(self, *_):
         if self._model is None:
             return
-        if self._painters_enabled or not self._z_buffer_enabled:
+        if (
+            self._painters_enabled
+            or not self._z_buffer_enabled
+            or self._opacity < 1.0
+        ):
             self._render_model()
         else:
             self._update_visibility_stats()
@@ -407,6 +420,7 @@ class Viewer3D(QtInteractor):
             painters_enabled=self._painters_enabled,
             camera_position=cam_pos,
             camera_direction=cam_dir,
+            opacity=self._opacity,
             ambient=self._ambient,
             diffuse=self._diffuse,
             specular=self._specular,

@@ -35,6 +35,8 @@ class Controls3DTests(unittest.TestCase):
             z_buffer_checkbox=Mock(),
             painters_checkbox=Mock(),
             visibility_stats_label=Mock(),
+            transparency_title=Mock(),
+            opacity_presets_row=Mock(),
             viewer_3d=viewer_3d,
         )
         window.shading_selector.setVisible = Mock()
@@ -133,6 +135,9 @@ class Controls3DTests(unittest.TestCase):
             specular_power=40.0,
         )
         viewer_3d.set_show_light_marker.assert_called_once_with(False)
+
+        MainWindow._update_opacity(window_3d, 60)
+        viewer_3d.set_opacity.assert_called_once_with(0.6)
 
 
 if __name__ == "__main__":
