@@ -20,6 +20,7 @@ class Controls3DTests(unittest.TestCase):
             _current_dimension=dimension,
             shading_selector=SimpleNamespace(currentData=lambda: "gouraud"),
             light_type_selector=SimpleNamespace(currentData=lambda: "directional"),
+            texture_selector=SimpleNamespace(currentData=lambda: "plane"),
             light_x_slider=SimpleNamespace(value=lambda: 50),
             light_y_slider=SimpleNamespace(value=lambda: -100),
             light_z_slider=SimpleNamespace(value=lambda: 150),
@@ -37,9 +38,12 @@ class Controls3DTests(unittest.TestCase):
             visibility_stats_label=Mock(),
             transparency_title=Mock(),
             opacity_presets_row=Mock(),
+            texture_title=Mock(),
+            bilinear_checkbox=Mock(),
             viewer_3d=viewer_3d,
         )
         window.shading_selector.setVisible = Mock()
+        window.texture_selector.setVisible = Mock()
         return window, viewer_3d
 
     def test_update_shading_and_lighting_only_act_when_3d_loaded(self):
@@ -138,6 +142,11 @@ class Controls3DTests(unittest.TestCase):
 
         MainWindow._update_opacity(window_3d, 60)
         viewer_3d.set_opacity.assert_called_once_with(0.6)
+
+        MainWindow._update_texture_target(window_3d)
+        MainWindow._update_bilinear_filtering(window_3d, False)
+        viewer_3d.set_texture_target.assert_called_once_with("plane")
+        viewer_3d.set_bilinear_filtering.assert_called_once_with(False)
 
 
 if __name__ == "__main__":

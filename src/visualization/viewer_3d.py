@@ -15,6 +15,11 @@ from visualization.arterial_renderer import (
     add_arterial_mesh,
     set_anti_aliasing,
 )
+from visualization.textures import (
+    TEXTURE_TARGETS,
+    build_perfusion_domain_for_model,
+    build_reference_plane_for_model,
+)
 from visualization.transparency import validate_opacity
 
 
@@ -47,6 +52,8 @@ class Viewer3D(QtInteractor):
         self._z_buffer_enabled = True
         self._painters_enabled = False
         self._opacity = 1.0
+        self._texture_target = "none"
+        self._bilinear_filtering = True
         self._rendered_mesh = None
         self._transformed_model = None
         self._arterial_actors = []
@@ -180,6 +187,18 @@ class Viewer3D(QtInteractor):
     def set_opacity(self, opacity):
         self._opacity = validate_opacity(opacity)
         if self._model is not None:
+            self._render_model()
+
+    def set_texture_target(self, target):
+        if target not in TEXTURE_TARGETS:
+            raise ValueError(f"Alvo de textura não suportado: {target}")
+        self._texture_target = target
+        if self._model is not None:
+            self._render_model()
+
+    def set_bilinear_filtering(self, enabled):
+        self._bilinear_filtering = bool(enabled)
+        if self._model is not None and self._texture_target != "none":
             self._render_model()
 
     def get_visibility_stats(self):
@@ -425,15 +444,43 @@ class Viewer3D(QtInteractor):
             diffuse=self._diffuse,
             specular=self._specular,
             specular_power=self._specular_power,
+            texture_on_vessels=(self._texture_target == "vessels"),
+            bilinear_filtering=self._bilinear_filtering,
             mesh_sink=mesh_sink,
         )
         self._rendered_mesh = mesh_sink.get("mesh")
+        self._apply_aux_texture_mesh(transformed_model)
 
         if reset_camera:
             self.reset_camera()
 
         self._update_visibility_stats()
         self.render()
+
+    def _apply_aux_texture_mesh(self, model):
+        if self._texture_target == "plane":
+            plane, texture = build_reference_plane_for_model(
+                model,
+                bilinear=self._bilinear_filtering,
+            )
+            self.add_mesh(
+                plane,
+                texture=texture,
+                lighting=self._lighting_enabled,
+                reset_camera=False,
+            )
+        elif self._texture_target == "domain":
+            domain, texture = build_perfusion_domain_for_model(
+                model,
+                bilinear=self._bilinear_filtering,
+            )
+            self.add_mesh(
+                domain,
+                texture=texture,
+                opacity=0.35,
+                lighting=self._lighting_enabled,
+                reset_camera=False,
+            )
 
     def _apply_lighting(self, model=None):
         if self._light is not None and hasattr(self, "renderer"):

@@ -1,6 +1,11 @@
 import numpy as np
 
 from .geometry import build_tubular_mesh
+from .textures import (
+    build_vascular_texture,
+    compute_planar_uv,
+    create_pyvista_texture,
+)
 
 try:
     from lighting.shading import configure_shading
@@ -59,6 +64,8 @@ def _add_tubular_arterial_mesh(
     diffuse=0.75,
     specular=0.55,
     specular_power=32.0,
+    texture_on_vessels=False,
+    bilinear_filtering=True,
     mesh_sink=None,
 ):
     mesh = build_tubular_mesh(
@@ -78,15 +85,28 @@ def _add_tubular_arterial_mesh(
     if isinstance(mesh_sink, dict):
         mesh_sink["mesh"] = mesh
 
-    clim = _compute_clim(np.asarray(mesh.cell_data["raio"], dtype=float))
-    actor = plotter.add_mesh(
-        mesh,
-        scalars="raio",
-        cmap=COLOR_MAPS[color_map],
-        clim=clim,
-        show_scalar_bar=show_scalar_bar,
-        lighting=bool(lighting),
-    )
+    if texture_on_vessels:
+        mesh.active_texture_coordinates = compute_planar_uv(mesh.points)
+        vessel_texture = create_pyvista_texture(
+            build_vascular_texture(),
+            bilinear=bilinear_filtering,
+        )
+        actor = plotter.add_mesh(
+            mesh,
+            texture=vessel_texture,
+            show_scalar_bar=False,
+            lighting=bool(lighting),
+        )
+    else:
+        clim = _compute_clim(np.asarray(mesh.cell_data["raio"], dtype=float))
+        actor = plotter.add_mesh(
+            mesh,
+            scalars="raio",
+            cmap=COLOR_MAPS[color_map],
+            clim=clim,
+            show_scalar_bar=show_scalar_bar,
+            lighting=bool(lighting),
+        )
     configure_shading(
         actor,
         model=shading,
@@ -194,6 +214,8 @@ def add_arterial_mesh(
     diffuse=0.75,
     specular=0.55,
     specular_power=32.0,
+    texture_on_vessels=False,
+    bilinear_filtering=True,
     mesh_sink=None,
 ):
     if color_map not in COLOR_MAPS:
@@ -235,6 +257,8 @@ def add_arterial_mesh(
             diffuse=diffuse,
             specular=specular,
             specular_power=specular_power,
+            texture_on_vessels=texture_on_vessels,
+            bilinear_filtering=bilinear_filtering,
             mesh_sink=mesh_sink,
         )
 
