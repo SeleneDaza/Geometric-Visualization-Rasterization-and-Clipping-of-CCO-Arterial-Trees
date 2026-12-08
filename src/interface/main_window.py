@@ -450,7 +450,7 @@ class MainWindow(QMainWindow):
             "Luz X",
             -200,
             200,
-            70,
+            -55,
             lambda val: f"{val / 100:.2f}",
             self._update_light_position,
         )
@@ -459,7 +459,7 @@ class MainWindow(QMainWindow):
             "Luz Y",
             -200,
             200,
-            100,
+            65,
             lambda val: f"{val / 100:.2f}",
             self._update_light_position,
         )
@@ -468,7 +468,7 @@ class MainWindow(QMainWindow):
             "Luz Z",
             -200,
             200,
-            45,
+            60,
             lambda val: f"{val / 100:.2f}",
             self._update_light_position,
         )

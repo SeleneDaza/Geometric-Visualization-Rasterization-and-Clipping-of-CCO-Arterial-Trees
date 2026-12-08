@@ -52,7 +52,7 @@ class Viewer3D(QtInteractor):
         self._light = None
         self._light_marker_actor = None
         self._light_type = "positional"
-        self._light_offset = (0.7, 1.0, 0.45)
+        self._light_offset = (-0.55, 0.65, 0.60)
         self._light_intensity = 1.0
         self._show_light_marker = True
         self._shading = "phong"
@@ -688,7 +688,8 @@ class Viewer3D(QtInteractor):
         offset = np.asarray(self._light_offset, dtype=float)
         if float(np.linalg.norm(offset)) <= 1e-9:
             offset = np.array([0.0, 0.0, 1.0])
-        light_position = center + distance * offset
+        light_position = center + (0.45 * distance) * offset
+        light_dist = max(float(np.linalg.norm(light_position - center)), 1e-4)
 
         self._light = configure_light(
             self,
@@ -697,13 +698,14 @@ class Viewer3D(QtInteractor):
             light_type=self._light_type,
             focal_point=center,
             color="white",
+            attenuation_values=(0.35, 0.0, 1.0 / (light_dist * light_dist)),
         )
         if self._show_light_marker:
             marker_mesh = pv.Sphere(
-                radius=max(distance * 0.03, 1e-4),
+                radius=max(distance * 0.032, 1e-4),
                 center=tuple(light_position),
-                theta_resolution=12,
-                phi_resolution=12,
+                theta_resolution=14,
+                phi_resolution=14,
             )
             self._light_marker_actor = self.add_mesh(
                 marker_mesh,

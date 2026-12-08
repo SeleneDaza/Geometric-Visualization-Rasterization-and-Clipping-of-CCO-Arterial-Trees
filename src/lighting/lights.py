@@ -15,7 +15,8 @@ def configure_light(
     light_type="positional",
     focal_point=(0.0, 0.0, 0.0),
     color="white",
-    cone_angle=60.0,
+    cone_angle=75.0,
+    attenuation_values=None,
 ):
     """Adiciona e configura uma fonte de luz pontual ou direcional."""
     if light_type not in LIGHT_TYPES:
@@ -40,6 +41,8 @@ def configure_light(
     )
     if light_type == "positional":
         light.cone_angle = float(cone_angle)
+        if attenuation_values is not None:
+            light.attenuation_values = tuple(float(v) for v in attenuation_values)
 
     if plotter is not None and hasattr(plotter, "add_light"):
         plotter.add_light(light)
