@@ -524,6 +524,28 @@ class MainWindow(QMainWindow):
             presets_layout.addWidget(btn)
         sidebar_content_layout.addWidget(self.opacity_presets_row)
 
+        self.texture_title = QLabel("Mapeamento de Textura (3D)")
+        self.texture_title.setObjectName("sectionTitle")
+        sidebar_content_layout.addWidget(self.texture_title)
+
+        self.texture_selector = QComboBox()
+        self.texture_selector.addItem("Sem textura", "none")
+        self.texture_selector.addItem("Plano de referência", "plane")
+        self.texture_selector.addItem("Domínio de perfusão", "domain")
+        self.texture_selector.addItem("Superfície dos vasos", "vessels")
+        self.texture_selector.currentIndexChanged.connect(
+            self._update_texture_target
+        )
+        sidebar_content_layout.addWidget(self.texture_selector)
+
+        self.bilinear_checkbox = QCheckBox("Bilinear Filtering")
+        self.bilinear_checkbox.setChecked(True)
+        self.bilinear_checkbox.setToolTip(
+            "Alterna entre interpolação bilinear e vizinho mais próximo (nearest)."
+        )
+        self.bilinear_checkbox.toggled.connect(self._update_bilinear_filtering)
+        sidebar_content_layout.addWidget(self.bilinear_checkbox)
+
         self._update_dimension_controls(None)
 
         sidebar_content_layout.addStretch()
@@ -984,6 +1006,16 @@ class MainWindow(QMainWindow):
             return
         self.viewer_3d.set_opacity(value / 100.0)
 
+    def _update_texture_target(self):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_texture_target(self.texture_selector.currentData())
+
+    def _update_bilinear_filtering(self, enabled):
+        if self.loader is None or self._current_dimension != 3:
+            return
+        self.viewer_3d.set_bilinear_filtering(enabled)
+
     def _on_visibility_stats_updated(self, stats):
         if not stats or not hasattr(self, "visibility_stats_label"):
             return
@@ -1012,6 +1044,9 @@ class MainWindow(QMainWindow):
             "visibility_stats_label",
             "transparency_title",
             "opacity_presets_row",
+            "texture_title",
+            "texture_selector",
+            "bilinear_checkbox",
         ):
             widget = getattr(self, widget_name, None)
             if widget is not None:
