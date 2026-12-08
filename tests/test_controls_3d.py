@@ -27,6 +27,8 @@ class Controls3DTests(unittest.TestCase):
             diffuse_slider=SimpleNamespace(value=lambda: 80),
             specular_slider=SimpleNamespace(value=lambda: 60),
             shininess_slider=SimpleNamespace(value=lambda: 40),
+            radius_min_slider=SimpleNamespace(value=lambda: 20),
+            radius_max_slider=SimpleNamespace(value=lambda: 90),
             shading_title=Mock(),
             lighting_title=Mock(),
             lighting_checkbox=Mock(),
@@ -46,6 +48,7 @@ class Controls3DTests(unittest.TestCase):
             ray_casting_info_label=Mock(),
             ray_tracing_title=Mock(),
             ray_tracing_button=Mock(),
+            _extras_widgets=[Mock()],
             viewer_3d=viewer_3d,
         )
         window.shading_selector.setVisible = Mock()
@@ -163,6 +166,11 @@ class Controls3DTests(unittest.TestCase):
             {"cell_id": 4, "radius": 0.45, "length": 0.12, "t": 1.25},
         )
         window_3d.ray_casting_info_label.setText.assert_called_once()
+
+        MainWindow._update_radius_filter(window_3d)
+        MainWindow._update_major_vessels(window_3d, True)
+        viewer_3d.set_radius_filter.assert_called_once_with(0.2, 0.9)
+        viewer_3d.set_highlight_major_vessels.assert_called_once_with(True)
 
 
 if __name__ == "__main__":

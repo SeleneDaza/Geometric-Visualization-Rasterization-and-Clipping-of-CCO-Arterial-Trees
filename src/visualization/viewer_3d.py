@@ -15,10 +15,14 @@ from visualization.arterial_renderer import (
     add_arterial_mesh,
     set_anti_aliasing,
 )
-from visualization.geometry import _effective_tube_radii
+from visualization.geometry import _effective_tube_radii, build_tubular_mesh
 from visualization.ray_casting import (
     build_picking_ray_from_renderer,
     cast_ray_against_arteries,
+)
+from visualization.scientific_analysis import (
+    extract_major_vessels,
+    filter_by_radius_fraction,
 )
 from visualization.textures import (
     TEXTURE_TARGETS,
@@ -64,6 +68,8 @@ class Viewer3D(QtInteractor):
         self._picked_vessel = None
         self._highlight_actors = []
         self._press_position = None
+        self._radius_filter = (0.0, 1.0)
+        self._highlight_major_vessels = False
         self._rendered_mesh = None
         self._transformed_model = None
         self._arterial_actors = []
@@ -215,6 +221,21 @@ class Viewer3D(QtInteractor):
         self._ray_casting_enabled = bool(enabled)
         if not self._ray_casting_enabled:
             self.clear_ray_picking()
+
+    def set_radius_filter(self, min_fraction: float, max_fraction: float):
+        low = float(np.clip(min(min_fraction, max_fraction), 0.0, 1.0))
+        high = float(np.clip(max(min_fraction, max_fraction), 0.0, 1.0))
+        self._radius_filter = (low, high)
+        if self._model is not None:
+            self._render_model()
+
+    def set_highlight_major_vessels(self, enabled):
+        self._highlight_major_vessels = bool(enabled)
+        if self._model is not None:
+            self._render_model()
+
+    def export_screenshot(self, file_path):
+        self.screenshot(str(file_path))
 
     def clear_ray_picking(self):
         self._picked_vessel = None
@@ -528,34 +549,58 @@ class Viewer3D(QtInteractor):
             self._transform_matrix,
             inplace=False,
         )
-        self._transformed_model = transformed_model
+        display_model = filter_by_radius_fraction(
+            transformed_model,
+            self._radius_filter[0],
+            self._radius_filter[1],
+        )
+        self._transformed_model = display_model
         self._apply_lighting(transformed_model)
 
         cam_pos, cam_dir = self._camera_pose()
         mesh_sink = {}
-        self._arterial_actors = add_arterial_mesh(
-            self,
-            transformed_model,
-            self._color_map,
-            thickness_scale=self._thickness_scale,
-            use_tubes=True,
-            shading=self._shading,
-            lighting=self._lighting_enabled,
-            backface_culling=self._backface_culling,
-            z_buffer_enabled=self._z_buffer_enabled,
-            painters_enabled=self._painters_enabled,
-            camera_position=cam_pos,
-            camera_direction=cam_dir,
-            opacity=self._opacity,
-            ambient=self._ambient,
-            diffuse=self._diffuse,
-            specular=self._specular,
-            specular_power=self._specular_power,
-            texture_on_vessels=(self._texture_target == "vessels"),
-            bilinear_filtering=self._bilinear_filtering,
-            mesh_sink=mesh_sink,
-        )
-        self._rendered_mesh = mesh_sink.get("mesh")
+        if display_model.n_lines > 0:
+            self._arterial_actors = add_arterial_mesh(
+                self,
+                display_model,
+                self._color_map,
+                thickness_scale=self._thickness_scale,
+                use_tubes=True,
+                shading=self._shading,
+                lighting=self._lighting_enabled,
+                backface_culling=self._backface_culling,
+                z_buffer_enabled=self._z_buffer_enabled,
+                painters_enabled=self._painters_enabled,
+                camera_position=cam_pos,
+                camera_direction=cam_dir,
+                opacity=self._opacity,
+                ambient=self._ambient,
+                diffuse=self._diffuse,
+                specular=self._specular,
+                specular_power=self._specular_power,
+                texture_on_vessels=(self._texture_target == "vessels"),
+                bilinear_filtering=self._bilinear_filtering,
+                mesh_sink=mesh_sink,
+            )
+            self._rendered_mesh = mesh_sink.get("mesh")
+            if self._highlight_major_vessels:
+                major = extract_major_vessels(display_model, top_fraction=0.15)
+                if major.n_lines > 0:
+                    major_mesh = build_tubular_mesh(
+                        major,
+                        radius_scale=0.0031,
+                        thickness_scale=self._thickness_scale,
+                    )
+                    self.add_mesh(
+                        major_mesh,
+                        color="#ff6d00",
+                        lighting=self._lighting_enabled,
+                        reset_camera=False,
+                    )
+        else:
+            self._arterial_actors = []
+            self._rendered_mesh = None
+
         self._apply_aux_texture_mesh(transformed_model)
         self._draw_picked_vessel()
 
