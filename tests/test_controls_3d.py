@@ -172,6 +172,28 @@ class Controls3DTests(unittest.TestCase):
         viewer_3d.set_radius_filter.assert_called_once_with(0.2, 0.9)
         viewer_3d.set_highlight_major_vessels.assert_called_once_with(True)
 
+    def test_show_model_clears_previous_ray_picking_selection(self):
+        viewer = SimpleNamespace(
+            _model=None,
+            _color_map="viridis",
+            _thickness_scale=1.0,
+            _transform_matrix=None,
+            _translation=None,
+            _rotation=None,
+            _scale=None,
+            _picked_vessel={"cell_id": 2},
+            _clear_highlight_actors=Mock(),
+            vessel_picked=Mock(),
+            _render_model=Mock(),
+        )
+        dummy_model = object()
+        Viewer3D.show_model(viewer, dummy_model)
+
+        self.assertIsNone(viewer._picked_vessel)
+        viewer._clear_highlight_actors.assert_called_once()
+        viewer.vessel_picked.emit.assert_called_once_with(None)
+        viewer._render_model.assert_called_once_with(reset_camera=True)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -95,6 +95,10 @@ class Viewer3D(QtInteractor):
         self._translation = (0.0, 0.0, 0.0)
         self._rotation = (0.0, 0.0, 0.0)
         self._scale = 1.0
+        self._picked_vessel = None
+        self._clear_highlight_actors()
+        if hasattr(self, "vessel_picked"):
+            self.vessel_picked.emit(None)
         self._render_model(reset_camera=True)
 
     def set_color_map(self, color_map):
