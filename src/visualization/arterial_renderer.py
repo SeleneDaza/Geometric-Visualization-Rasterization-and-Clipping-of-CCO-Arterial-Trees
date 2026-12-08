@@ -66,7 +66,9 @@ def _add_tubular_arterial_mesh(
         radius_scale=radius_scale,
         thickness_scale=thickness_scale,
     )
-    if camera_position is not None and (painters_enabled or not z_buffer_enabled):
+    if camera_position is not None and (
+        painters_enabled or not z_buffer_enabled or opacity < 1.0
+    ):
         mesh = sort_polydata_by_depth(
             mesh,
             camera_position=camera_position,
