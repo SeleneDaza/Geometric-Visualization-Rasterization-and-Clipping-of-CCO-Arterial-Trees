@@ -139,7 +139,7 @@ class MainWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("Laboratório de Gráficos Arteriais")
-        self.resize(1200, 750)
+        self.resize(1280, 780)
         self._dark_theme = system_uses_dark_theme()
         self._style_hints = QApplication.styleHints()
         self._style_hints.colorSchemeChanged.connect(
@@ -257,21 +257,21 @@ class MainWindow(QMainWindow):
 
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setMinimumWidth(180)
-        sidebar.setMaximumWidth(420)
+        sidebar.setMinimumWidth(260)
+        sidebar.setMaximumWidth(480)
         sidebar_layout = QVBoxLayout(sidebar)
         sidebar_layout.setContentsMargins(0, 0, 0, 0)
         sidebar_layout.setSpacing(0)
         sidebar_scroll_area = QScrollArea()
         sidebar_scroll_area.setWidgetResizable(True)
         sidebar_scroll_area.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
         sidebar_scroll_area.setFrameShape(QFrame.Shape.NoFrame)
         sidebar_content = QWidget()
         sidebar_content_layout = QVBoxLayout(sidebar_content)
-        sidebar_content_layout.setContentsMargins(18, 20, 18, 18)
-        sidebar_content_layout.setSpacing(10)
+        sidebar_content_layout.setContentsMargins(14, 16, 14, 16)
+        sidebar_content_layout.setSpacing(8)
         sidebar_scroll_area.setWidget(sidebar_content)
         sidebar_layout.addWidget(sidebar_scroll_area)
 
@@ -330,8 +330,8 @@ class MainWindow(QMainWindow):
         def _make_section(section_title, expanded=False):
             body = QWidget()
             body_layout = QVBoxLayout(body)
-            body_layout.setContentsMargins(4, 6, 4, 4)
-            body_layout.setSpacing(7)
+            body_layout.setContentsMargins(2, 4, 2, 4)
+            body_layout.setSpacing(6)
             section = CollapsibleSection(section_title, body)
             section.set_expanded(expanded)
             sidebar_content_layout.addWidget(section)
@@ -674,6 +674,17 @@ class MainWindow(QMainWindow):
 
         sidebar_content_layout.addStretch()
 
+        section_widths = []
+        for section in self._sidebar_sections:
+            section_widths.append(section.sizeHint().width())
+            body_item = section.layout().itemAt(1)
+            if body_item is not None and body_item.widget() is not None:
+                section_widths.append(body_item.widget().sizeHint().width() + 28)
+
+        required_width = max(section_widths + [sidebar_content.sizeHint().width()])
+        default_sidebar_width = max(360, min(460, required_width + 24))
+        sidebar.setMinimumWidth(260)
+
         self.visualization_surface = VisualizationSurface()
         self.main_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.main_splitter.setHandleWidth(6)
@@ -682,7 +693,9 @@ class MainWindow(QMainWindow):
         self.main_splitter.addWidget(self.visualization_surface)
         self.main_splitter.setStretchFactor(0, 0)
         self.main_splitter.setStretchFactor(1, 1)
-        self.main_splitter.setSizes([290, 910])
+        self.main_splitter.setSizes(
+            [default_sidebar_width, max(640, self.width() - default_sidebar_width)]
+        )
         main_layout.addWidget(self.main_splitter)
         self._main_interface = central_widget
         self._root_stack.addWidget(self._main_interface)
