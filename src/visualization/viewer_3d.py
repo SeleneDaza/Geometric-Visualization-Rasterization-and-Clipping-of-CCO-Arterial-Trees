@@ -1,7 +1,9 @@
 import numpy as np
 import pyvista as pv
+from PySide6.QtCore import Signal
 from pyvistaqt import QtInteractor
 
+from visibility.backface_culling import compute_backface_visibility
 from visualization.affine_transform import (
     rotation_matrix,
     scale_matrix,
@@ -14,6 +16,7 @@ from visualization.arterial_renderer import (
 
 
 class Viewer3D(QtInteractor):
+    visibility_stats_updated = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -28,6 +31,23 @@ class Viewer3D(QtInteractor):
         self._light = None
         self._shading = "phong"
         self._lighting_enabled = True
+        self._backface_culling = False
+        self._z_buffer_enabled = True
+        self._painters_enabled = False
+        self._rendered_mesh = None
+        self._visibility_stats = None
+        iren = getattr(self, "iren", None)
+        if iren is not None:
+            if hasattr(iren, "add_observer"):
+                iren.add_observer(
+                    "EndInteractionEvent",
+                    self._on_camera_interaction_end,
+                )
+            elif hasattr(iren, "AddObserver"):
+                iren.AddObserver(
+                    "EndInteractionEvent",
+                    self._on_camera_interaction_end,
+                )
 
     def show_model(self, model, color_map="viridis", thickness_scale=1.0):
         self._model = model
@@ -61,6 +81,24 @@ class Viewer3D(QtInteractor):
         self._lighting_enabled = bool(enabled)
         if self._model is not None:
             self._render_model()
+
+    def set_backface_culling(self, enabled):
+        self._backface_culling = bool(enabled)
+        if self._model is not None:
+            self._render_model()
+
+    def set_z_buffer_enabled(self, enabled):
+        self._z_buffer_enabled = bool(enabled)
+        if self._model is not None:
+            self._render_model()
+
+    def set_painters_enabled(self, enabled):
+        self._painters_enabled = bool(enabled)
+        if self._model is not None:
+            self._render_model()
+
+    def get_visibility_stats(self):
+        return self._visibility_stats
 
     def set_antialiasing(self, enabled):
         self._anti_aliasing_enabled = bool(enabled)
@@ -161,7 +199,13 @@ class Viewer3D(QtInteractor):
 
         views[view]()
         self.reset_camera()
-        self.render()
+        if self._model is not None and (
+            self._painters_enabled or not self._z_buffer_enabled
+        ):
+            self._render_model()
+        else:
+            self._update_visibility_stats()
+            self.render()
 
     def set_parallel_projection(self, enabled):
         if enabled:
@@ -222,6 +266,40 @@ class Viewer3D(QtInteractor):
             self._scale,
         )
 
+    def _camera_pose(self):
+        camera = getattr(self, "camera", None)
+        if camera is None:
+            return None, None
+        position = np.asarray(camera.position, dtype=float)
+        focal = np.asarray(camera.focal_point, dtype=float)
+        direction = focal - position
+        return position, direction
+
+    def _on_camera_interaction_end(self, *_):
+        if self._model is None:
+            return
+        if self._painters_enabled or not self._z_buffer_enabled:
+            self._render_model()
+        else:
+            self._update_visibility_stats()
+
+    def _update_visibility_stats(self):
+        mesh = getattr(self, "_rendered_mesh", None)
+        cam_pos, _ = self._camera_pose()
+        if mesh is None or cam_pos is None:
+            return
+        stats = compute_backface_visibility(mesh, cam_pos)
+        self._visibility_stats = {
+            "front_count": stats["front_count"],
+            "back_count": stats["back_count"],
+            "total_faces": stats["total_faces"],
+            "backface_culling": self._backface_culling,
+            "z_buffer_enabled": self._z_buffer_enabled,
+            "painters_enabled": self._painters_enabled,
+        }
+        if hasattr(self, "visibility_stats_updated"):
+            self.visibility_stats_updated.emit(self._visibility_stats)
+
     def _render_model(self, reset_camera=False):
         if self._model is None:
             return
@@ -235,6 +313,8 @@ class Viewer3D(QtInteractor):
         )
         self._apply_lighting(transformed_model)
 
+        cam_pos, cam_dir = self._camera_pose()
+        mesh_sink = {}
         add_arterial_mesh(
             self,
             transformed_model,
@@ -243,11 +323,19 @@ class Viewer3D(QtInteractor):
             use_tubes=True,
             shading=self._shading,
             lighting=self._lighting_enabled,
+            backface_culling=self._backface_culling,
+            z_buffer_enabled=self._z_buffer_enabled,
+            painters_enabled=self._painters_enabled,
+            camera_position=cam_pos,
+            camera_direction=cam_dir,
+            mesh_sink=mesh_sink,
         )
+        self._rendered_mesh = mesh_sink.get("mesh")
 
         if reset_camera:
             self.reset_camera()
 
+        self._update_visibility_stats()
         self.render()
 
     def _apply_lighting(self, model=None):
