@@ -107,11 +107,13 @@ def _add_line_arterial_mesh(
         actors.append(actor)
 
     if show_scalar_bar and actors:
-        plotter.add_scalar_bar(
-            title="Raio dos vasos",
-            mapper=actors[0].mapper,
-            interactive=False,
-        )
+        mapper = getattr(actors[0], "mapper", None)
+        if mapper is not None and hasattr(plotter, "add_scalar_bar"):
+            plotter.add_scalar_bar(
+                title="Raio dos vasos",
+                mapper=mapper,
+                interactive=False,
+            )
 
     if not valid.all():
         actors.append(

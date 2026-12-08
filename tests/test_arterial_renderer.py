@@ -15,9 +15,14 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 class RecordingPlotter:
     def __init__(self):
         self.meshes = []
+        self.scalar_bars = []
 
     def add_mesh(self, mesh, **options):
         self.meshes.append((mesh, options))
+        return type("DummyActor", (), {"mapper": object()})()
+
+    def add_scalar_bar(self, **options):
+        self.scalar_bars.append(options)
 
 
 class ArterialRendererTests(unittest.TestCase):
@@ -38,9 +43,10 @@ class ArterialRendererTests(unittest.TestCase):
             sum(mesh.n_cells for mesh, _ in plotter.meshes),
             self.model.n_cells,
         )
-        self.assertTrue(plotter.meshes[0][1]["show_scalar_bar"])
+        self.assertEqual(len(plotter.scalar_bars), 1)
+        self.assertEqual(plotter.scalar_bars[0]["title"], "Raio dos vasos")
         self.assertTrue(
-            all(not options["show_scalar_bar"] for _, options in plotter.meshes[1:])
+            all(not options["show_scalar_bar"] for _, options in plotter.meshes)
         )
 
     def test_hsv_and_rgb_maps_are_available(self):
