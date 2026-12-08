@@ -60,9 +60,74 @@ class ArterialRendererTests(unittest.TestCase):
         self.assertEqual(len(plotter.meshes), 1)
         self.assertEqual(plotter.meshes[0][1]["line_width"], 3)
 
+    def test_thickness_scale_changes_width_spread(self):
+        uniform_plotter = RecordingPlotter()
+        add_arterial_mesh(
+            uniform_plotter,
+            self.model,
+            show_scalar_bar=False,
+            thickness_scale=0,
+        )
+        varied_plotter = RecordingPlotter()
+        add_arterial_mesh(
+            varied_plotter,
+            self.model,
+            show_scalar_bar=False,
+            thickness_scale=1,
+        )
+
+        uniform_widths = {
+            options["line_width"] for _, options in uniform_plotter.meshes
+        }
+        varied_widths = {
+            options["line_width"] for _, options in varied_plotter.meshes
+        }
+        self.assertEqual(uniform_widths, {6.0})
+        self.assertGreater(len(varied_widths), 1)
+
     def test_rejects_unknown_color_map(self):
         with self.assertRaises(ValueError):
             add_arterial_mesh(RecordingPlotter(), self.model, "unknown")
+
+    def test_rejects_unknown_shading_model(self):
+        with self.assertRaises(ValueError):
+            add_arterial_mesh(
+                RecordingPlotter(),
+                self.model,
+                use_tubes=True,
+                shading="toon",
+            )
+
+    def test_tubular_rendering_sets_shading_lighting_and_allows_zero_scale(self):
+        class ActorRecordingPlotter(RecordingPlotter):
+            def __init__(self):
+                super().__init__()
+                self.actors = []
+
+            def add_mesh(self, mesh, **options):
+                super().add_mesh(mesh, **options)
+                actor = type(
+                    "DummyActor",
+                    (),
+                    {"prop": type("DummyProp", (), {"interpolation": None})()},
+                )()
+                self.actors.append(actor)
+                return actor
+
+        for shading in ("flat", "gouraud", "phong"):
+            with self.subTest(shading=shading):
+                plotter = ActorRecordingPlotter()
+                actors = add_arterial_mesh(
+                    plotter,
+                    self.model,
+                    thickness_scale=0.0,
+                    use_tubes=True,
+                    shading=shading,
+                    lighting=False,
+                )
+                self.assertEqual(len(actors), 1)
+                self.assertEqual(actors[0].prop.interpolation, shading)
+                self.assertFalse(plotter.meshes[0][1]["lighting"])
 
     def test_antialiasing_can_be_enabled_and_disabled(self):
         class AntiAliasingPlotter:
