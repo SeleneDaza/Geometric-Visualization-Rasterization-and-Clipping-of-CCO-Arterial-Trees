@@ -194,6 +194,34 @@ class Controls3DTests(unittest.TestCase):
         viewer.vessel_picked.emit.assert_called_once_with(None)
         viewer._render_model.assert_called_once_with(reset_camera=True)
 
+    def test_light_drag_mode_and_slider_sync(self):
+        viewer = SimpleNamespace(
+            _light_drag_key_held=False,
+            _dragging_light=False,
+            _last_light_drag_pos=None,
+            setCursor=Mock(),
+            light_drag_mode_changed=Mock(),
+        )
+        Viewer3D.set_light_drag_key_held(viewer, True)
+        self.assertTrue(viewer._light_drag_key_held)
+        viewer.light_drag_mode_changed.emit.assert_called_once_with(True)
+
+        Viewer3D.set_light_drag_key_held(viewer, False)
+        self.assertFalse(viewer._light_drag_key_held)
+        viewer.light_drag_mode_changed.emit.assert_called_with(False)
+
+        window = SimpleNamespace(
+            light_x_slider=Mock(),
+            light_y_slider=Mock(),
+            light_z_slider=Mock(),
+            _syncing_light_sliders=False,
+        )
+        MainWindow._sync_light_sliders(window, -0.55, 0.65, 1.2)
+        window.light_x_slider.setValue.assert_called_once_with(-55)
+        window.light_y_slider.setValue.assert_called_once_with(65)
+        window.light_z_slider.setValue.assert_called_once_with(120)
+        self.assertFalse(window._syncing_light_sliders)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,7 @@
 import numpy as np
 import pyvista as pv
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtWidgets import QApplication
 from pyvistaqt import QtInteractor
 
 from lighting.lights import LIGHT_TYPES, configure_light
@@ -38,6 +39,8 @@ from visualization.transparency import validate_opacity
 class Viewer3D(QtInteractor):
     visibility_stats_updated = Signal(object)
     vessel_picked = Signal(object)
+    light_offset_changed = Signal(float, float, float)
+    light_drag_mode_changed = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -71,6 +74,13 @@ class Viewer3D(QtInteractor):
         self._picked_vessel = None
         self._highlight_actors = []
         self._press_position = None
+        self._light_drag_key_held = False
+        self._dragging_light = False
+        self._last_light_drag_pos = None
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)
         self._radius_filter = (0.0, 1.0)
         self._highlight_major_vessels = False
         self._rendered_mesh = None
@@ -322,7 +332,72 @@ class Viewer3D(QtInteractor):
         )
         self._highlight_actors = [highlight_actor, ray_actor]
 
+    def set_light_drag_key_held(self, held: bool):
+        held = bool(held)
+        if held == getattr(self, "_light_drag_key_held", False):
+            return
+        self._light_drag_key_held = held
+        if not held:
+            self._dragging_light = False
+            self._last_light_drag_pos = None
+        if hasattr(self, "setCursor"):
+            self.setCursor(
+                Qt.CursorShape.OpenHandCursor
+                if held
+                else Qt.CursorShape.ArrowCursor
+            )
+        if hasattr(self, "light_drag_mode_changed"):
+            self.light_drag_mode_changed.emit(held)
+
+    def move_light_by_screen_delta(self, dx_pixels: float, dy_pixels: float):
+        if self._model is None:
+            return
+        camera_right, camera_up, world_units_per_pixel = (
+            self._camera_screen_basis_and_scale()
+        )
+        world_delta = (
+            camera_right * float(dx_pixels) - camera_up * float(dy_pixels)
+        ) * world_units_per_pixel
+        target = getattr(self, "_transformed_model", None) or self._model
+        distance = max(float(target.length), 1e-3)
+        scale_unit = 0.45 * distance
+        new_offset = tuple(
+            float(np.clip(current + delta / scale_unit, -2.0, 2.0))
+            for current, delta in zip(self._light_offset, world_delta)
+        )
+        self.set_light_position(*new_offset)
+        if hasattr(self, "light_offset_changed"):
+            self.light_offset_changed.emit(*new_offset)
+
+    def eventFilter(self, watched, event):
+        event_type = event.type()
+        if event_type == QEvent.Type.KeyPress:
+            if (
+                event.key() == Qt.Key.Key_L
+                and not event.isAutoRepeat()
+                and self._model is not None
+                and self.isVisible()
+            ):
+                self.set_light_drag_key_held(True)
+        elif event_type == QEvent.Type.KeyRelease:
+            if event.key() == Qt.Key.Key_L and not event.isAutoRepeat():
+                self.set_light_drag_key_held(False)
+        elif event_type == QEvent.Type.WindowDeactivate:
+            self.set_light_drag_key_held(False)
+        return super().eventFilter(watched, event)
+
     def mousePressEvent(self, event):
+        if (
+            self._light_drag_key_held
+            and self._model is not None
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            self._dragging_light = True
+            self._last_light_drag_pos = event.position()
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+            return
+
         if (
             self._ray_casting_enabled
             and event.button() == Qt.MouseButton.LeftButton
@@ -332,7 +407,35 @@ class Viewer3D(QtInteractor):
             self._press_position = None
         super().mousePressEvent(event)
 
+    def mouseMoveEvent(self, event):
+        if (
+            getattr(self, "_dragging_light", False)
+            and getattr(self, "_light_drag_key_held", False)
+            and self._model is not None
+            and self._last_light_drag_pos is not None
+        ):
+            delta = event.position() - self._last_light_drag_pos
+            self._last_light_drag_pos = event.position()
+            self.move_light_by_screen_delta(delta.x(), delta.y())
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
     def mouseReleaseEvent(self, event):
+        if (
+            getattr(self, "_dragging_light", False)
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            self._dragging_light = False
+            self._last_light_drag_pos = None
+            self.setCursor(
+                Qt.CursorShape.OpenHandCursor
+                if self._light_drag_key_held
+                else Qt.CursorShape.ArrowCursor
+            )
+            event.accept()
+            return
+
         press_pos = getattr(self, "_press_position", None)
         self._press_position = None
         super().mouseReleaseEvent(event)
@@ -480,17 +583,27 @@ class Viewer3D(QtInteractor):
 
         super().wheelEvent(event)
 
-    def _translate_horizontally(self, pixel_delta):
-        if self._model.length <= 0:
-            raise RuntimeError("O modelo 3D não possui extensão para translação.")
-
+    def _camera_screen_basis_and_scale(self):
         camera = self.renderer.GetActiveCamera()
         camera_direction = np.asarray(
             camera.GetDirectionOfProjection(), dtype=float
         )
-        camera_up = np.asarray(camera.GetViewUp(), dtype=float)
-        camera_right = np.cross(camera_direction, camera_up)
-        camera_right /= np.linalg.norm(camera_right)
+        dir_norm = float(np.linalg.norm(camera_direction))
+        if dir_norm > 1e-12:
+            camera_direction = camera_direction / dir_norm
+
+        camera_up_hint = np.asarray(camera.GetViewUp(), dtype=float)
+        camera_right = np.cross(camera_direction, camera_up_hint)
+        right_norm = float(np.linalg.norm(camera_right))
+        if right_norm > 1e-12:
+            camera_right /= right_norm
+        else:
+            camera_right = np.array([1.0, 0.0, 0.0], dtype=float)
+
+        camera_up = np.cross(camera_right, camera_direction)
+        up_norm = float(np.linalg.norm(camera_up))
+        if up_norm > 1e-12:
+            camera_up /= up_norm
 
         viewport_height = max(1, self.height())
         if camera.GetParallelProjection():
@@ -508,7 +621,15 @@ class Viewer3D(QtInteractor):
                 * np.tan(np.deg2rad(camera.GetViewAngle() / 2))
                 / viewport_height
             )
+        return camera_right, camera_up, float(world_units_per_pixel)
 
+    def _translate_horizontally(self, pixel_delta):
+        if self._model.length <= 0:
+            raise RuntimeError("O modelo 3D não possui extensão para translação.")
+
+        camera_right, _, world_units_per_pixel = (
+            self._camera_screen_basis_and_scale()
+        )
         world_delta = camera_right * pixel_delta * world_units_per_pixel
         translation = tuple(
             float(np.clip(current + delta / self._model.length, -1.0, 1.0))

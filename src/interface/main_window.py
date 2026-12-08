@@ -789,6 +789,10 @@ class MainWindow(QMainWindow):
                 )
             if hasattr(self.viewer_3d, "vessel_picked"):
                 self.viewer_3d.vessel_picked.connect(self._on_vessel_picked)
+            if hasattr(self.viewer_3d, "light_offset_changed"):
+                self.viewer_3d.light_offset_changed.connect(
+                    self._sync_light_sliders
+                )
             self.visualization_surface.set_viewers(
                 self.viewer_2d, self.viewer_3d
             )
@@ -1116,13 +1120,29 @@ class MainWindow(QMainWindow):
         self.viewer_3d.set_light_intensity(value / 100.0)
 
     def _update_light_position(self, *_):
-        if self.loader is None or self._current_dimension != 3:
+        if (
+            getattr(self, "_syncing_light_sliders", False)
+            or self.loader is None
+            or self._current_dimension != 3
+        ):
             return
         self.viewer_3d.set_light_position(
             self.light_x_slider.value() / 100.0,
             self.light_y_slider.value() / 100.0,
             self.light_z_slider.value() / 100.0,
         )
+
+    def _sync_light_sliders(self, x, y, z):
+        self._syncing_light_sliders = True
+        try:
+            for slider, value in (
+                (self.light_x_slider, x),
+                (self.light_y_slider, y),
+                (self.light_z_slider, z),
+            ):
+                slider.setValue(int(round(value * 100)))
+        finally:
+            self._syncing_light_sliders = False
 
     def _update_material_properties(self, *_):
         if self.loader is None or self._current_dimension != 3:

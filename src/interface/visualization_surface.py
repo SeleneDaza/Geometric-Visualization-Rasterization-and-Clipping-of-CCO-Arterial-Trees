@@ -40,6 +40,14 @@ class VisualizationSurface(QWidget):
         self.viewer_title.setMaximumWidth(420)
         self.viewer_title.hide()
 
+        self.light_hint_label = QLabel(
+            "Segure [L] + arraste para mover a luz",
+            self,
+        )
+        self.light_hint_label.hide()
+        self._dark_theme = False
+        self._light_drag_active = False
+
         self.didactic_panel = DidacticPanel(self)
         self.didactic_panel.setMinimumWidth(230)
         self._content_splitter.addWidget(self.didactic_panel)
@@ -198,6 +206,7 @@ class VisualizationSurface(QWidget):
         self.loading_overlay.show()
 
     def set_dark_theme(self, dark):
+        self._dark_theme = dark
         colors = THEME_COLORS[dark]
         self.viewer_title.setStyleSheet(f"""
             QLabel {{
@@ -209,11 +218,55 @@ class VisualizationSurface(QWidget):
                 font-weight: 600;
             }}
         """)
+        self._apply_light_hint_style()
         overlay = "#202b36" if dark else "#f5f8fc"
         self.loading_overlay.setStyleSheet(
             f"QFrame {{ background: rgba({self._rgb(overlay)}, 235); }}"
             f"QLabel {{ color: {colors['text']}; "
             "font-size: 15px; font-weight: 600; }"
+        )
+
+    def _apply_light_hint_style(self):
+        colors = THEME_COLORS[getattr(self, "_dark_theme", False)]
+        if getattr(self, "_light_drag_active", False):
+            self.light_hint_label.setText(
+                "Movendo luz ([L] pressionada + arraste)"
+            )
+            self.light_hint_label.setStyleSheet(f"""
+                QLabel {{
+                    background: {colors["selection"]};
+                    color: {colors["selection_text"]};
+                    border: 1px solid #ffd54f;
+                    border-radius: 6px;
+                    padding: 6px 10px;
+                    font-weight: 700;
+                }}
+            """)
+        else:
+            self.light_hint_label.setText(
+                "Segure [L] + arraste para mover a luz"
+            )
+            self.light_hint_label.setStyleSheet(f"""
+                QLabel {{
+                    background: {colors["surface"]};
+                    color: {colors["text"]};
+                    border: 1px solid {colors["divider"]};
+                    border-radius: 6px;
+                    padding: 6px 10px;
+                    font-weight: 600;
+                }}
+            """)
+        self.light_hint_label.adjustSize()
+        self._position_light_hint()
+
+    def set_light_drag_active(self, active):
+        self._light_drag_active = bool(active)
+        self._apply_light_hint_style()
+
+    def _position_light_hint(self):
+        self.light_hint_label.move(
+            16,
+            max(16, self.height() - self.light_hint_label.height() - 16),
         )
 
     @staticmethod
@@ -225,6 +278,10 @@ class VisualizationSurface(QWidget):
         self.viewer_container.addWidget(viewer_3d)
         self.viewer_container.setCurrentWidget(viewer_2d)
         self._viewer_2d = viewer_2d
+        if hasattr(viewer_3d, "light_drag_mode_changed"):
+            viewer_3d.light_drag_mode_changed.connect(
+                self.set_light_drag_active
+            )
         viewer_2d.set_clipping_algorithm(self._clipping_algorithm)
         viewer_2d.set_clipping_exterior_enabled(
             self._clipping_exterior_enabled
@@ -268,6 +325,11 @@ class VisualizationSurface(QWidget):
         self.viewer_title.show()
         self.didactic_button.setVisible(self._is_2d)
         self.transform_button.setVisible(not self._is_2d)
+        self.light_hint_label.setVisible(not self._is_2d)
+        if not self._is_2d:
+            self.light_hint_label.adjustSize()
+            self._position_light_hint()
+            self.light_hint_label.raise_()
 
     def show_loading(self, message):
         self.loading_label.setText(message)
@@ -520,6 +582,7 @@ class VisualizationSurface(QWidget):
             self.width() - self.didactic_button.width() - 18, 16
         )
         self.viewer_title.move(16, 16)
+        self._position_light_hint()
         self.transform_button.move(
             self.width() - self.transform_button.width() - 18, 16
         )
@@ -531,3 +594,4 @@ class VisualizationSurface(QWidget):
                 self.didactic_button.raise_()
             else:
                 self.transform_button.raise_()
+                self.light_hint_label.raise_()
