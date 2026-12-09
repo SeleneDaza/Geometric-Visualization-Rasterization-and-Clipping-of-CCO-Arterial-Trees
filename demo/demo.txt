@@ -1,3 +1,0 @@
-|-- demo/
-| |-- video.gif
-| (opcional)

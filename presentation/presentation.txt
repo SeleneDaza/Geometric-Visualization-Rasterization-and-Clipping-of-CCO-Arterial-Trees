@@ -1,4 +1,0 @@
-|-- presentation/
-| |-- apresentacao.tex
-| |-- apresentacao.pdf
-| |-- img/

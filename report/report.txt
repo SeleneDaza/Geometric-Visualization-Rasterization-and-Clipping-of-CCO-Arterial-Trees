@@ -1,5 +1,0 @@
-
-|-- report/
-| |-- relatorio.tex
-| |-- relatorio.pdf
-| |-- figures/
