@@ -111,7 +111,7 @@ Também é possível carregar outros arquivos ou pastas `.vtk` diretamente pelos
 
 ### Modo 3D
 * **Arrastar com botão esquerdo:** Rotacionar câmera ao redor da árvore arterial.
-* **Segurar `L` + arrastar com botão esquerdo:** Mover o marcador da fonte de luz na cena (com indicador no canto inferior esquerdo).
+* **Pressionar `L` (ativar/desativar modo luz):** Alterna o modo de deslocamento da fonte de luz (arraste com o botão esquerdo para mover a luz na cena; pressione `L` ou `Esc` para voltar à rotação normal da câmera).
 * **Scroll vertical do mouse:** Zoom In / Zoom Out.
 * **Scroll horizontal do mouse:** Translação lateral no plano da câmera.
 * **Clique esquerdo simples (com Ray Casting ativo):** Seleciona o vaso intersectado por $\mathbf{P}(t) = \mathbf{O} + t\mathbf{D}$ e exibe seus atributos.
@@ -131,7 +131,7 @@ Também é possível carregar outros arquivos ou pastas `.vtk` diretamente pelos
 1. **Carregar árvore CCO 3D:** Inicie a aplicação, selecione `tree3D_Nterm064.vtk` (ou `tree3D_Nterm512.vtk`) e clique em **Carregar modelo**. Observe a malha tubular triangulada, as métricas geométricas na seção **Informações do modelo** e a codificação por cor/espessura em **Aparência e escala**.
 2. **Navegar pela cena:** Rotacione com o mouse, aplique zoom e abra **Transformar cena** para alternar entre as vistas predefinidas e projeção perspectiva/ortográfica.
 3. **Alternar técnicas de visibilidade:** Abra a seção **Visibilidade e transparência**, ative/desative **Back-Face Culling** (observando a contagem ao vivo de faces $\mathbf{N} \cdot \mathbf{V} > 0$), desmarque **Z-Buffer (Depth Test)** para observar artefatos de oclusão, e ative **Painter's Algorithm** para restaurar a ordenação back-to-front.
-4. **Mudar iluminação e sombreamento:** Abra **Iluminação e sombreamento**, alterne entre **Flat**, **Gouraud** e **Phong**, mude o tipo de luz (`Pontual` / `Direcional`), ajuste intensidade e $k_d$, $k_s$, brilho ($n$), e mova a luz pelos sliders X/Y/Z ou segurando **`L` + arraste** na tela 3D.
+4. **Mudar iluminação e sombreamento:** Abra **Iluminação e sombreamento**, alterne entre **Flat**, **Gouraud** e **Phong**, mude o tipo de luz (`Pontual` / `Direcional`), ajuste intensidade e $k_d$, $k_s$, brilho ($n$), e mova a luz pelos sliders X/Y/Z ou pressionando **`L`** para ativar o modo de arraste na tela 3D.
 5. **Testar transparência (Opcional):** Em **Visibilidade e transparência**, selecione `0.60` ou `0.25` e alterne **Painter's Algorithm** para observar o impacto da ordem de desenho na composição alfa.
 6. **Visualizar texturas (Opcional):** Abra **Texturas, Ray Casting e Tracing**, selecione **Plano de referência**, **Domínio de perfusão** ou **Superfície dos vasos** e alterne **Bilinear Filtering**.
 7. **Selecionar vaso por Ray Casting (Opcional):** Na mesma seção, marque **Selecionar vaso por clique**, clique em qualquer segmento da árvore para destacá-lo e visualizar seu raio, comprimento e distância paramétrica $t$.

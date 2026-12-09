@@ -196,18 +196,21 @@ class Controls3DTests(unittest.TestCase):
 
     def test_light_drag_mode_and_slider_sync(self):
         viewer = SimpleNamespace(
-            _light_drag_key_held=False,
+            _light_drag_mode=False,
             _dragging_light=False,
             _last_light_drag_pos=None,
             setCursor=Mock(),
             light_drag_mode_changed=Mock(),
         )
-        Viewer3D.set_light_drag_key_held(viewer, True)
-        self.assertTrue(viewer._light_drag_key_held)
+        viewer.set_light_drag_mode = lambda active: Viewer3D.set_light_drag_mode(
+            viewer, active
+        )
+        Viewer3D.toggle_light_drag_mode(viewer)
+        self.assertTrue(viewer._light_drag_mode)
         viewer.light_drag_mode_changed.emit.assert_called_once_with(True)
 
-        Viewer3D.set_light_drag_key_held(viewer, False)
-        self.assertFalse(viewer._light_drag_key_held)
+        Viewer3D.toggle_light_drag_mode(viewer)
+        self.assertFalse(viewer._light_drag_mode)
         viewer.light_drag_mode_changed.emit.assert_called_with(False)
 
         window = SimpleNamespace(

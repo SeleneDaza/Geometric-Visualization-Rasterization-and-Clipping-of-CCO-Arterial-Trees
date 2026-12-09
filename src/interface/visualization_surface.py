@@ -41,7 +41,7 @@ class VisualizationSurface(QWidget):
         self.viewer_title.hide()
 
         self.light_hint_label = QLabel(
-            "Segure [L] + arraste para mover a luz",
+            "Pressione [L] para mover a luz",
             self,
         )
         self.light_hint_label.hide()
@@ -230,7 +230,7 @@ class VisualizationSurface(QWidget):
         colors = THEME_COLORS[getattr(self, "_dark_theme", False)]
         if getattr(self, "_light_drag_active", False):
             self.light_hint_label.setText(
-                "Movendo luz ([L] pressionada + arraste)"
+                "Modo mover luz ATIVO ([L] ou [Esc] p/ sair)"
             )
             self.light_hint_label.setStyleSheet(f"""
                 QLabel {{
@@ -244,7 +244,7 @@ class VisualizationSurface(QWidget):
             """)
         else:
             self.light_hint_label.setText(
-                "Segure [L] + arraste para mover a luz"
+                "Pressione [L] para mover a luz"
             )
             self.light_hint_label.setStyleSheet(f"""
                 QLabel {{
@@ -278,6 +278,7 @@ class VisualizationSurface(QWidget):
         self.viewer_container.addWidget(viewer_3d)
         self.viewer_container.setCurrentWidget(viewer_2d)
         self._viewer_2d = viewer_2d
+        self._viewer_3d = viewer_3d
         if hasattr(viewer_3d, "light_drag_mode_changed"):
             viewer_3d.light_drag_mode_changed.connect(
                 self.set_light_drag_active
@@ -326,6 +327,9 @@ class VisualizationSurface(QWidget):
         self.didactic_button.setVisible(self._is_2d)
         self.transform_button.setVisible(not self._is_2d)
         self.light_hint_label.setVisible(not self._is_2d)
+        if self._is_2d and getattr(self, "_viewer_3d", None) is not None:
+            if hasattr(self._viewer_3d, "set_light_drag_mode"):
+                self._viewer_3d.set_light_drag_mode(False)
         if not self._is_2d:
             self.light_hint_label.adjustSize()
             self._position_light_hint()
@@ -355,6 +359,9 @@ class VisualizationSurface(QWidget):
             self.open_didactic_panel()
 
     def open_didactic_panel(self):
+        if self._is_2d and getattr(self, "_viewer_3d", None) is not None:
+            if hasattr(self._viewer_3d, "set_light_drag_mode"):
+                self._viewer_3d.set_light_drag_mode(False)
         if not self._is_2d:
             return
         self._panel_open = True

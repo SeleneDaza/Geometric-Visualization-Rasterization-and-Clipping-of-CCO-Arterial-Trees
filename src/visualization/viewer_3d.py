@@ -74,7 +74,7 @@ class Viewer3D(QtInteractor):
         self._picked_vessel = None
         self._highlight_actors = []
         self._press_position = None
-        self._light_drag_key_held = False
+        self._light_drag_mode = False
         self._dragging_light = False
         self._last_light_drag_pos = None
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -332,22 +332,25 @@ class Viewer3D(QtInteractor):
         )
         self._highlight_actors = [highlight_actor, ray_actor]
 
-    def set_light_drag_key_held(self, held: bool):
-        held = bool(held)
-        if held == getattr(self, "_light_drag_key_held", False):
+    def set_light_drag_mode(self, active: bool):
+        active = bool(active)
+        if active == getattr(self, "_light_drag_mode", False):
             return
-        self._light_drag_key_held = held
-        if not held:
+        self._light_drag_mode = active
+        if not active:
             self._dragging_light = False
             self._last_light_drag_pos = None
         if hasattr(self, "setCursor"):
             self.setCursor(
                 Qt.CursorShape.OpenHandCursor
-                if held
+                if active
                 else Qt.CursorShape.ArrowCursor
             )
         if hasattr(self, "light_drag_mode_changed"):
-            self.light_drag_mode_changed.emit(held)
+            self.light_drag_mode_changed.emit(active)
+
+    def toggle_light_drag_mode(self):
+        self.set_light_drag_mode(not getattr(self, "_light_drag_mode", False))
 
     def move_light_by_screen_delta(self, dx_pixels: float, dy_pixels: float):
         if self._model is None:
@@ -370,25 +373,26 @@ class Viewer3D(QtInteractor):
             self.light_offset_changed.emit(*new_offset)
 
     def eventFilter(self, watched, event):
-        event_type = event.type()
-        if event_type == QEvent.Type.KeyPress:
+        if (
+            event.type() == QEvent.Type.KeyPress
+            and not event.isAutoRepeat()
+            and self._model is not None
+            and self.isVisible()
+        ):
+            if event.key() == Qt.Key.Key_L:
+                self.toggle_light_drag_mode()
+                return True
             if (
-                event.key() == Qt.Key.Key_L
-                and not event.isAutoRepeat()
-                and self._model is not None
-                and self.isVisible()
+                event.key() == Qt.Key.Key_Escape
+                and getattr(self, "_light_drag_mode", False)
             ):
-                self.set_light_drag_key_held(True)
-        elif event_type == QEvent.Type.KeyRelease:
-            if event.key() == Qt.Key.Key_L and not event.isAutoRepeat():
-                self.set_light_drag_key_held(False)
-        elif event_type == QEvent.Type.WindowDeactivate:
-            self.set_light_drag_key_held(False)
+                self.set_light_drag_mode(False)
+                return True
         return super().eventFilter(watched, event)
 
     def mousePressEvent(self, event):
         if (
-            self._light_drag_key_held
+            getattr(self, "_light_drag_mode", False)
             and self._model is not None
             and event.button() == Qt.MouseButton.LeftButton
         ):
@@ -410,7 +414,7 @@ class Viewer3D(QtInteractor):
     def mouseMoveEvent(self, event):
         if (
             getattr(self, "_dragging_light", False)
-            and getattr(self, "_light_drag_key_held", False)
+            and getattr(self, "_light_drag_mode", False)
             and self._model is not None
             and self._last_light_drag_pos is not None
         ):
@@ -430,7 +434,7 @@ class Viewer3D(QtInteractor):
             self._last_light_drag_pos = None
             self.setCursor(
                 Qt.CursorShape.OpenHandCursor
-                if self._light_drag_key_held
+                if getattr(self, "_light_drag_mode", False)
                 else Qt.CursorShape.ArrowCursor
             )
             event.accept()
